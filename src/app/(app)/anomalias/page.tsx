@@ -15,6 +15,8 @@ import Link from "next/link";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { formatIsoDate } from "@/lib/format";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadAnomalies, type AnomalyRow } from "@/lib/queries/anomalies";
 import { cn } from "@/lib/utils";
 
@@ -63,13 +65,14 @@ export default async function AnomaliesPage({ searchParams }: PageProps) {
   const severity = parseSeverity(oneOf(search["severity"]));
   const includeResolved = oneOf(search["resolved"]) === "1";
 
-  const snapshot = await loadAnomalies(prisma, { severity, includeResolved });
+  const project = await resolveActiveProject(search.proyecto);
+  const snapshot = await loadAnomalies(prisma, project.id, { severity, includeResolved });
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver al tablero
@@ -86,7 +89,11 @@ export default async function AnomaliesPage({ searchParams }: PageProps) {
       </header>
 
       <section className="flex flex-wrap items-center gap-2">
-        <SeverityFilter active={severity} counts={snapshot.countsBySeverity} />
+        <SeverityFilter
+          active={severity}
+          counts={snapshot.countsBySeverity}
+          proyecto={project.key}
+        />
       </section>
 
       <section className="border-foreground/10 bg-card text-card-foreground rounded-2xl border p-6 shadow-sm">
@@ -97,7 +104,10 @@ export default async function AnomaliesPage({ searchParams }: PageProps) {
               : `Todas (${snapshot.rows.length})`}
           </h2>
           <Link
-            href={`/anomalias${includeResolved ? "" : "?resolved=1"}${severity != null ? `${includeResolved ? "?" : "&"}severity=${severity}` : ""}`}
+            href={withProyecto(
+              `/anomalias${includeResolved ? "" : "?resolved=1"}${severity != null ? `${includeResolved ? "?" : "&"}severity=${severity}` : ""}`,
+              project.key,
+            )}
             className="text-foreground/60 hover:text-foreground text-xs underline"
           >
             {includeResolved ? "Ocultar resueltas" : "Mostrar resueltas"}
@@ -123,14 +133,16 @@ export default async function AnomaliesPage({ searchParams }: PageProps) {
 function SeverityFilter({
   active,
   counts,
+  proyecto,
 }: {
   active: DataQualityFlagSeverity | null;
   counts: Record<DataQualityFlagSeverity, number>;
+  proyecto: string;
 }) {
   return (
     <>
       <Link
-        href="/anomalias"
+        href={withProyecto("/anomalias", proyecto)}
         className={cn(
           "rounded-full px-3 py-1 text-xs ring-1 ring-inset",
           active == null
@@ -146,7 +158,7 @@ function SeverityFilter({
         return (
           <Link
             key={s}
-            href={`/anomalias?severity=${s}`}
+            href={withProyecto(`/anomalias?severity=${s}`, proyecto)}
             className={cn(
               "rounded-full px-3 py-1 text-xs ring-1 ring-inset",
               isActive

@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { resolveActiveProject } from "@/lib/project/active";
 import { can } from "@/lib/rbac/matrix";
 
 const DECIMAL_STR = /^-?\d+(?:\.\d+)?$/;
@@ -27,6 +28,7 @@ const projectInputSchema = z.object({
   lockedExchangeRate: z.string().regex(DECIMAL_STR).nullable(),
   ivaRate: z.string().regex(DECIMAL_STR).nullable(),
   reason: z.string().trim().min(1).max(2000),
+  proyecto: z.string().trim().min(1),
 });
 
 const isrInputSchema = z.object({
@@ -58,8 +60,9 @@ export async function updateProjectRatesAction(
     return { ok: false, error: "invalid", message: "Must change at least one rate." };
   }
 
+  const active = await resolveActiveProject(data.proyecto);
   const existing = await prisma.project.findFirstOrThrow({
-    where: { deletedAt: null },
+    where: { id: active.id, deletedAt: null },
     select: { id: true, lockedExchangeRate: true, ivaRate: true },
   });
 
@@ -68,7 +71,7 @@ export async function updateProjectRatesAction(
       const changes: Array<{ field: string; old: string; next: string }> = [];
       const updates: Record<string, string> = {};
       if (data.lockedExchangeRate != null) {
-        const oldVal = existing.lockedExchangeRate.toString();
+        const oldVal = existing.lockedExchangeRate?.toString() ?? "";
         if (oldVal !== data.lockedExchangeRate) {
           updates["lockedExchangeRate"] = data.lockedExchangeRate;
           changes.push({ field: "lockedExchangeRate", old: oldVal, next: data.lockedExchangeRate });

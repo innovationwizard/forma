@@ -33,6 +33,7 @@ import { z } from "zod";
 import { resolveRate, type ResolvedRate } from "@/lib/exchange-rate/resolve";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { resolveActiveProject } from "@/lib/project/active";
 import { can } from "@/lib/rbac/matrix";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -55,6 +56,7 @@ const createInputSchema = z.object({
   /// supply `exchangeRateOverrideReason`. Drives an extra audit context line.
   exchangeRateOverridden: z.boolean(),
   exchangeRateOverrideReason: z.string().trim().nullable(),
+  proyecto: z.string().trim().min(1),
 });
 
 export type CreateExpenditureInput = z.infer<typeof createInputSchema>;
@@ -104,8 +106,14 @@ export async function createExpenditureAction(
   }
   // Verify partition + category match (defense against forged categoryId paired
   // with the wrong partition).
+  const project = await resolveActiveProject(data.proyecto);
   const category = await prisma.budgetCategory.findFirst({
-    where: { id: data.categoryId, partitionId: data.partitionId, deletedAt: null },
+    where: {
+      id: data.categoryId,
+      partitionId: data.partitionId,
+      projectId: project.id,
+      deletedAt: null,
+    },
     select: { id: true },
   });
   if (category == null) {
@@ -135,6 +143,7 @@ export async function createExpenditureAction(
     const newId = await prisma.$transaction(async (tx) => {
       const created = await tx.expenditure.create({
         data: {
+          projectId: project.id,
           date: new Date(`${data.date}T00:00:00Z`),
           vendorRaw: data.vendorRaw,
           partnerId: data.partnerId,
@@ -212,13 +221,24 @@ export async function resolveRateAction(isoDate: string): Promise<{
   // No `can()` — exchange rates are READ-able by every role per the matrix.
   // `requireRole()` still runs so unauthenticated callers can't pull data.
   await requireRole();
-  const project = await prisma.project.findFirstOrThrow({
+  const project = await prisma.project.findFirst({
     where: { deletedAt: null },
+    orderBy: { createdAt: "asc" },
     select: { lockedExchangeRate: true },
   });
+  let locked = project?.lockedExchangeRate?.toString();
+  if (locked == null) {
+    const latest = await prisma.exchangeRate.findFirst({
+      where: { source: "BANGUAT", deletedAt: null },
+      orderBy: { date: "desc" },
+      select: { rateGtqPerUsd: true },
+    });
+    locked = latest?.rateGtqPerUsd.toString();
+  }
+  if (locked == null) return { ok: false, message: "Sin tasa BANGUAT" };
   const rate = await resolveRate(prisma, isoDate, {
     allowFetch: true,
-    lockedExchangeRate: project.lockedExchangeRate.toString(),
+    lockedExchangeRate: locked,
   });
   return { ok: true, rate };
 }

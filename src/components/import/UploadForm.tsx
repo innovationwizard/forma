@@ -14,7 +14,7 @@ import { useRef, useState, useTransition } from "react";
 
 import { uploadBankStatementAction } from "@/app/(app)/import/new/actions";
 
-export function UploadForm() {
+export function UploadForm({ proyecto }: { proyecto: string }) {
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -44,6 +44,7 @@ export function UploadForm() {
       <div>
         <h2 className="text-foreground text-base font-semibold">CARGAR ESTADO</h2>
               </div>
+      <input type="hidden" name="proyecto" value={proyecto} />
       <div className="mt-5 flex flex-col gap-3">
         <label className="border-foreground/15 hover:border-foreground/30 flex cursor-pointer flex-col items-start gap-1 rounded-lg border border-dashed bg-background/50 p-4">
           <span className="text-foreground/70 text-xs font-medium tracking-wide uppercase">

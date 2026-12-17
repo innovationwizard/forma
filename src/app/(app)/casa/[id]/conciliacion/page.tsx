@@ -19,6 +19,8 @@ import { notFound } from "next/navigation";
 import { reconciliationStyle } from "@/components/casa/reconciliation-style";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadCasaConciliacion } from "@/lib/queries/casa-conciliacion";
 import { formatIsoDate, formatPct, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -29,6 +31,7 @@ export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 const STATUS_BADGE_ORDER: ReconciliationStatus[] = [
@@ -41,10 +44,11 @@ const STATUS_BADGE_ORDER: ReconciliationStatus[] = [
   "NO_ACTIVITY",
 ];
 
-export default async function CasaConciliacionPage({ params }: PageProps) {
+export default async function CasaConciliacionPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   await requireRole();
-  const snapshot = await loadCasaConciliacion(prisma, id);
+  const active = await resolveActiveProject((await searchParams).proyecto);
+  const snapshot = await loadCasaConciliacion(prisma, active.id, id);
   if (snapshot == null) notFound();
 
   const { unit, project, report, noBuyerYet } = snapshot;
@@ -54,7 +58,7 @@ export default async function CasaConciliacionPage({ params }: PageProps) {
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", active.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver al tablero

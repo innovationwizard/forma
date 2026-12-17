@@ -13,20 +13,27 @@ import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { formatMonthLabel } from "@/lib/execution/month";
 import { formatUsd } from "@/lib/format";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadMonthlyResult } from "@/lib/queries/resultado";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function ResultadoPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function ResultadoPage({ searchParams }: PageProps) {
   await requireRole();
-  const result = await loadMonthlyResult(prisma);
+  const project = await resolveActiveProject((await searchParams).proyecto);
+  const result = await loadMonthlyResult(prisma, project.id);
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver al tablero

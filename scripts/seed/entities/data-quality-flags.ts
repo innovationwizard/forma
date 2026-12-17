@@ -28,6 +28,7 @@ const PARSER_SHEET_PREFIXES = ["FCFCasas2!", "Ppto Inversion!", "Detalle egresos
 export async function seedDataQualityFlags(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   userId: string,
   importStamp: string,
 ): Promise<{ created: number; updated: number; orphaned: number }> {
@@ -36,6 +37,7 @@ export async function seedDataQualityFlags(
 
   for (const f of bundle.dataQualityFlags) {
     const data = {
+      projectId,
       kind: f.kind as Prisma.DataQualityFlagCreateInput["kind"],
       severity: f.severity,
       sourceWorkbookRef: f.sourceWorkbookRef,
@@ -53,6 +55,7 @@ export async function seedDataQualityFlags(
     const wasCreated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.dataQualityFlag.findFirst({
         where: {
+          projectId,
           kind: data.kind,
           sourceWorkbookRef: f.sourceWorkbookRef,
           humanMessage: f.humanMessage,
@@ -96,6 +99,7 @@ export async function seedDataQualityFlags(
   );
   const parserDbFlags = await prisma.dataQualityFlag.findMany({
     where: {
+      projectId,
       deletedAt: null,
       OR: PARSER_SHEET_PREFIXES.map((p) => ({ sourceWorkbookRef: { startsWith: p } })),
     },

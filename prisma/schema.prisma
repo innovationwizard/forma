@@ -5,9 +5,8 @@
 //   - D9/D10/D12: phase-1 unit lifecycle uses the PA DB taxonomy verbatim,
 //     under the `rv_*` namespace. Phase 2 (enganche installments) and phase 3
 //     (buyer mortgages) are deferred — no SE data yet.
-//   - D11: single-project schema. Santa Elena is hard-coded; entities do not
-//     carry a `project_id` FK. A future second FORMA project requires a non-
-//     destructive migration to add the column.
+//   - D11 revised 2026-12-17: more than one project. Per-project rows carry
+//     `project_id`. Users, partners, and the BANGUAT cache stay shared.
 //   - D13: Odoo v19 alignment where free. `Partner` ≈ `res.partner` (one
 //     entity for vendors + buyers + counterparties, with role flags).
 //   - D14: 4 roles — MASTER / CEO / ANALISTA / AUXILIAR.
@@ -279,7 +278,9 @@ enum PartnerCategory {
 /// project arrives.
 model Project {
   id                           String    @id @default(uuid()) @db.Uuid
-  name                         String // "Condominio Santa Elena"
+  name                         String // "Condominio Santa Elena" or "Benestare"
+  /// URL key. Benestare is BNT. Santa Elena has none; the switcher uses the id.
+  code                         String?   @unique
   legalEntityName              String    @map("legal_entity_name") // "Condominio Antigua Panorama, S.A."
   company                      String // "FORMA Capital Inmobiliario"
   location                     String // "Antigua Guatemala"
@@ -294,7 +295,8 @@ model Project {
   /// reference rate (Ppto Inversion!G2 = 7.7) used for budget comparisons.
   /// The other two are tcBudgetaryLabel + tcEffectiveTerrenoHistorical.
   /// Per-transaction TC values live on Expenditure.exchangeRateAtTransaction.
-  lockedExchangeRate           Decimal   @map("locked_exchange_rate") @db.Decimal(10, 6)
+  /// Empty when the project uses the daily BANGUAT rate (Benestare).
+  lockedExchangeRate           Decimal?  @map("locked_exchange_rate") @db.Decimal(10, 6)
   /// Text label "TC 7.8 PARA PRESUPUESTO" from Ppto Inversion!I2 (informational).
   tcBudgetaryLabel             String?   @map("tc_budgetary_label")
   /// Implied historical effective TC from Ppto Inversion!N4 = N9/H3 = 7.6922
@@ -305,8 +307,9 @@ model Project {
   /// per Federico (resolves Q1 disposition). Each rate lives as its own
   /// `IsrObligation` row with literal UI labels per
   /// [[feedback_literal_labels_when_multiple_values]].
-  startDate                    DateTime  @map("start_date") @db.Date
-  projectedEndDate             DateTime  @map("projected_end_date") @db.Date
+  /// Empty when the schedule lives on towers (Benestare).
+  startDate                    DateTime? @map("start_date") @db.Date
+  projectedEndDate             DateTime? @map("projected_end_date") @db.Date
   /// Per D30: handwritten internal FORMA approval date for the 11-house plan
   /// (the original 12-house plan was rejected by the municipality).
   internalApprovalDate         DateTime? @map("internal_approval_date") @db.Date
@@ -332,6 +335,27 @@ model Project {
 
   isrObligations       IsrObligation[]
   partnerContributions PartnerContribution[]
+  towers               Tower[]
+  bankAccounts         BankAccount[]
+  partitions           BudgetExecutionPartition[]
+  categories           BudgetCategory[]
+  subItems             BudgetSubItem[]
+  expenditures         Expenditure[]
+  units                RvUnit[]
+  reservations         RvReservation[]
+  freezeRequests       RvFreezeRequest[]
+  investmentPhases     InvestmentPhase[]
+  monthlyProjections   MonthlyProjection[]
+  creditFacilities     CreditFacility[]
+  appraisals           Appraisal[]
+  disbursements        Disbursement[]
+  capAdjustments       CapAdjustment[]
+  auditLogs            AuditLog[]
+  dataQualityFlags     DataQualityFlag[]
+  bankStatementImports BankStatementImport[]
+  bankTransactions     BankTransaction[]
+  issuedCheques        IssuedCheque[]
+  payments             RvPayment[]
 
   @@index([deletedAt])
   @@map("project")
@@ -417,6 +441,7 @@ model Partner {
 /// reconciliation against bank-statement imports.
 model BankAccount {
   id            String    @id @default(uuid()) @db.Uuid
+  projectId     String    @map("project_id") @db.Uuid
   bankName      String    @map("bank_name") // "G&T", "PROMERICA", "BAC", "INDUSTRIAL"
   accountNumber String    @unique @map("account_number") // normalized: "002-9900597-5"
   currency      Currency
@@ -427,6 +452,7 @@ model BankAccount {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt     DateTime? @map("deleted_at")
 
+  project          Project               @relation(fields: [projectId], references: [id])
   expenditures     Expenditure[]
   /// Per REFLUJO Batch 13a: a bank account can be the destination of many
   /// parser-detected statement sheets (one per upload-period).
@@ -439,6 +465,7 @@ model BankAccount {
   /// internal check register, not from the bank's statement).
   issuedCheques    IssuedCheque[]
 
+  @@index([projectId])
   @@index([deletedAt])
   @@map("bank_account")
 }
@@ -452,7 +479,8 @@ model BankAccount {
 /// "COMERCIALIZACION / VENTAS", "OTROS PAGOS".
 model BudgetExecutionPartition {
   id        String    @id @default(uuid()) @db.Uuid
-  code      String    @unique
+  projectId String    @map("project_id") @db.Uuid
+  code      String
   name      String
   sortOrder Int       @map("sort_order")
   createdAt DateTime  @default(now()) @map("created_at")
@@ -460,9 +488,12 @@ model BudgetExecutionPartition {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt DateTime? @map("deleted_at")
 
+  project      Project          @relation(fields: [projectId], references: [id])
   categories   BudgetCategory[]
   expenditures Expenditure[]
 
+  @@unique([projectId, code])
+  @@index([projectId])
   @@index([deletedAt])
   @@map("budget_execution_partition")
 }
@@ -471,8 +502,9 @@ model BudgetExecutionPartition {
 /// Examples: "TERRENOS", "MERCADEO", "COMISIONES DE VENTA".
 model BudgetCategory {
   id               String    @id @default(uuid()) @db.Uuid
+  projectId        String    @map("project_id") @db.Uuid
   partitionId      String    @map("partition_id") @db.Uuid
-  code             String    @unique
+  code             String
   name             String
   budgetAmountUsd  Decimal   @map("budget_amount_usd") @db.Decimal(18, 2)
   budgetPercentage Decimal   @map("budget_percentage") @db.Decimal(7, 4) // up to 999.9999%
@@ -487,11 +519,14 @@ model BudgetCategory {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt        DateTime? @map("deleted_at")
 
+  project              Project                  @relation(fields: [projectId], references: [id])
   partition            BudgetExecutionPartition @relation(fields: [partitionId], references: [id])
   subItems             BudgetSubItem[]
   expenditures         Expenditure[]
   partnerContributions PartnerContribution[]
 
+  @@unique([projectId, code])
+  @@index([projectId])
   @@index([deletedAt])
   @@map("budget_category")
 }
@@ -500,6 +535,7 @@ model BudgetCategory {
 /// "LICENCIA DE CONSTRUCCION", "MERCADO y PUBLICIDAD - Marketing".
 model BudgetSubItem {
   id           String    @id @default(uuid()) @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
   categoryId   String    @map("category_id") @db.Uuid
   code         String /// not globally unique; unique within category
   description  String
@@ -513,10 +549,12 @@ model BudgetSubItem {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt    DateTime? @map("deleted_at")
 
+  project      Project        @relation(fields: [projectId], references: [id])
   category     BudgetCategory @relation(fields: [categoryId], references: [id])
   expenditures Expenditure[]
 
   @@unique([categoryId, code])
+  @@index([projectId])
   @@index([deletedAt])
   @@map("budget_sub_item")
 }
@@ -527,6 +565,7 @@ model BudgetSubItem {
 
 model Expenditure {
   id                        String            @id @default(uuid()) @db.Uuid
+  projectId                 String            @map("project_id") @db.Uuid
   /// Nullable per Detalle egresos finding #8 + Batch 4.5 SDD §3.2.4 v0.4:
   /// 11 of 242 transactions have no Banco/Cuenta tag — legitimate non-cash
   /// events (aportación, cross-company PA transfers, 2018-era pre-banking
@@ -580,12 +619,9 @@ model Expenditure {
   invoiceReference          String?           @map("invoice_reference")
   source                    ExpenditureSource
   /// Natural key from the Batch 5 parser bundle (e.g., "Detalle egresos!row 9").
-  /// Unique across the project's lifetime. Lets the Batch 6 seeder be safely
-  /// idempotent without relying on (date, amount, partner) tuples that can
-  /// collide for same-day round-number same-vendor pairs (e.g., TESORERIA
-  /// NACIONAL ISR notes). NULL allowed only for non-xlsx-imported rows
-  /// (manual entry in Batch 12, bank-CSV imports in Batch 13+).
-  sourceWorkbookRef         String?           @unique @map("source_workbook_ref")
+  /// Unique within the project. Lets a CSV re-upload update the same ref.
+  /// NULL allowed for rows that were not imported from a file.
+  sourceWorkbookRef         String?           @map("source_workbook_ref")
   status                    ExpenditureStatus @default(PENDING)
   showOnDashboard           Boolean           @default(true) @map("show_on_dashboard")
   /// REFLUJO Batch 13b: nullable FK back to the silver row that this
@@ -601,6 +637,7 @@ model Expenditure {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt                 DateTime?         @map("deleted_at")
 
+  project               Project                  @relation(fields: [projectId], references: [id])
   bankAccount           BankAccount?             @relation(fields: [bankAccountId], references: [id])
   partner               Partner?                 @relation(fields: [partnerId], references: [id])
   partition             BudgetExecutionPartition @relation(fields: [partitionId], references: [id])
@@ -614,6 +651,8 @@ model Expenditure {
   /// multiple cheques, an edge case the schema permits).
   classifiedFromCheques IssuedCheque[]           @relation("ExpenditureClassifiedFromCheque")
 
+  @@unique([projectId, sourceWorkbookRef])
+  @@index([projectId])
   @@index([date])
   @@index([categoryId, date])
   @@index([partnerId])
@@ -629,14 +668,27 @@ model Expenditure {
 
 model RvUnit {
   id                 String       @id @default(uuid()) @db.Uuid
-  name               String       @unique // "Casa 1" .. "Casa 11"
-  type               String // "A" for Santa Elena
+  projectId          String       @map("project_id") @db.Uuid
+  towerId            String?      @map("tower_id") @db.Uuid
+  name               String // Santa Elena: "Casa 1". Benestare: the inventory ID.
+  /// Floor, unit number, parking stall, parking level, bedrooms. Empty on Santa Elena.
+  nivel              Int?
+  numero             String?
+  parqueo            String?
+  nivelParqueo       String?      @map("nivel_parqueo")
+  habitaciones       Int?
+  /// File values kept when a load corrects the stored ID, number, or floor.
+  sourceId           String?      @map("source_id")
+  sourceNumero       String?      @map("source_numero")
+  sourceNivel        Int?         @map("source_nivel")
+  type               String // "A" for Santa Elena; A/B/C on Benestare
   areaM2             Decimal      @map("area_m2") @db.Decimal(10, 2)
   /// List price per m² (for available units). Null for units already sold at a different price point.
   pricePerM2Usd      Decimal?     @map("price_per_m2_usd") @db.Decimal(10, 2)
   /// Actual sale price for SOLD units. Null for unsold units.
   salePriceSinIvaUsd Decimal?     @map("sale_price_sin_iva_usd") @db.Decimal(18, 2)
-  engancheRate       Decimal      @default(0.25) @map("enganche_rate") @db.Decimal(5, 4)
+  /// Empty when the inventory did not carry an enganche. Santa Elena rows keep 0.25.
+  engancheRate       Decimal?     @map("enganche_rate") @db.Decimal(5, 4)
   status             RvUnitStatus @default(AVAILABLE)
   buyerId            String?      @map("buyer_id") @db.Uuid
   /// Sales rep / agent name. Free-text for now; in a multi-tenant future
@@ -651,19 +703,45 @@ model RvUnit {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt          DateTime?    @map("deleted_at")
 
+  project        Project           @relation(fields: [projectId], references: [id])
+  tower          Tower?            @relation(fields: [towerId], references: [id])
   buyer          Partner?          @relation("RvUnitBuyer", fields: [buyerId], references: [id])
   reservations   RvReservation[]
   freezeRequests RvFreezeRequest[]
   /// REFLUJO Batch 13b: actual buyer payments (per-house installments).
   payments       RvPayment[]
 
+  @@unique([projectId, name])
+  @@index([projectId])
+  @@index([towerId])
   @@index([status])
   @@index([deletedAt])
   @@map("rv_units")
 }
 
+/// One construction window. Benestare has towers A–E. Santa Elena has none.
+model Tower {
+  id             String    @id @default(uuid()) @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  name           String
+  obraInicioDate DateTime  @map("obra_inicio_date") @db.Date
+  entregaDate    DateTime  @map("entrega_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  project Project  @relation(fields: [projectId], references: [id])
+  units   RvUnit[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
+  @@index([deletedAt])
+  @@map("tower")
+}
+
 model RvReservation {
   id              String              @id @default(uuid()) @db.Uuid
+  projectId       String              @map("project_id") @db.Uuid
   unitId          String              @map("unit_id") @db.Uuid
   partnerId       String              @map("partner_id") @db.Uuid // prospective buyer
   status          RvReservationStatus @default(PENDING_REVIEW)
@@ -677,11 +755,13 @@ model RvReservation {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt       DateTime?           @map("deleted_at")
 
+  project   Project @relation(fields: [projectId], references: [id])
   unit      RvUnit  @relation(fields: [unitId], references: [id])
   partner   Partner @relation(fields: [partnerId], references: [id])
   createdBy User    @relation("RvReservationCreatedBy", fields: [createdByUserId], references: [id])
   decidedBy User?   @relation("RvReservationDecidedBy", fields: [decidedByUserId], references: [id])
 
+  @@index([projectId])
   @@index([unitId])
   @@index([partnerId])
   @@index([status])
@@ -691,6 +771,7 @@ model RvReservation {
 
 model RvFreezeRequest {
   id               String                @id @default(uuid()) @db.Uuid
+  projectId        String                @map("project_id") @db.Uuid
   unitId           String                @map("unit_id") @db.Uuid
   status           RvFreezeRequestStatus @default(ACTIVE)
   reason           String                @db.Text
@@ -703,10 +784,12 @@ model RvFreezeRequest {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt        DateTime?             @map("deleted_at")
 
+  project    Project @relation(fields: [projectId], references: [id])
   unit       RvUnit @relation(fields: [unitId], references: [id])
   createdBy  User   @relation("RvFreezeRequestCreatedBy", fields: [createdByUserId], references: [id])
   releasedBy User?  @relation("RvFreezeRequestReleasedBy", fields: [releasedByUserId], references: [id])
 
+  @@index([projectId])
   @@index([unitId])
   @@index([status])
   @@index([deletedAt])
@@ -740,10 +823,11 @@ model RvFreezeRequest {
 /// Expenditure for now.
 model InvestmentPhase {
   id                String                @id @default(uuid()) @db.Uuid
-  code              String                @unique // "FASE_1" .. "FASE_5"
+  projectId         String                @map("project_id") @db.Uuid
+  code              String // "FASE_1" .. "FASE_5"
   name              String // "Fase 1", "Fase 2"
   description       String                @db.Text // "Capital necesario primeros 6 meses"
-  sortOrder         Int                   @unique @map("sort_order")
+  sortOrder         Int                   @map("sort_order")
   /// 1-indexed project month when this fase is expected to begin (relative to
   /// `Project.startDate`). Nullable — boundaries may not be known up front.
   plannedStartMonth Int?                  @map("planned_start_month")
@@ -757,6 +841,11 @@ model InvestmentPhase {
   createdAt         DateTime              @default(now()) @map("created_at")
   updatedAt         DateTime              @updatedAt @map("updated_at")
 
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, code])
+  @@unique([projectId, sortOrder])
+  @@index([projectId])
   @@index([deletedAt])
   @@index([sortOrder])
   @@map("investment_phase")
@@ -787,10 +876,11 @@ enum InvestmentPhaseStatus {
 /// fixed-domain enum.
 model MonthlyProjection {
   id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
   /// Project-relative month index (1 = first month of the project). Unique
-  /// because each month appears once. Range is open-ended; the parser
-  /// discovers it dynamically from the xlsx headers.
-  monthNumber Int      @unique @map("month_number")
+  /// within the project. Range is open-ended; the parser discovers it
+  /// dynamically from the xlsx headers.
+  monthNumber Int      @map("month_number")
   /// Calendar month this row represents. The durable identity.
   monthDate   DateTime @map("month_date") @db.Date
 
@@ -833,6 +923,11 @@ model MonthlyProjection {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt DateTime? @map("deleted_at")
 
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, monthNumber])
+  @@unique([projectId, monthDate])
+  @@index([projectId])
   @@index([deletedAt])
   @@map("monthly_projection")
 }
@@ -843,6 +938,7 @@ model MonthlyProjection {
 
 model CreditFacility {
   id            String                  @id @default(uuid()) @db.Uuid
+  projectId     String                  @map("project_id") @db.Uuid
   lenderName    String                  @map("lender_name")
   facilityType  CreditFacilityType      @map("facility_type")
   /// SE-specific: DEVELOPMENT_DRAWDOWN_WITH_REVALUATION (per N1).
@@ -861,10 +957,12 @@ model CreditFacility {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt     DateTime?               @map("deleted_at")
 
+  project           Project           @relation(fields: [projectId], references: [id])
   appraisals        Appraisal[]
   capAdjustments    CapAdjustment[]
   amortizationRules AmortizationRule[]
 
+  @@index([projectId])
   @@index([deletedAt])
   @@map("credit_facility")
 }
@@ -903,6 +1001,7 @@ model AmortizationRule {
 /// drawdown envelope.
 model Appraisal {
   id                  String    @id @default(uuid()) @db.Uuid
+  projectId           String    @map("project_id") @db.Uuid
   facilityId          String    @map("facility_id") @db.Uuid
   appraisalDate       DateTime  @map("appraisal_date") @db.Date
   appraiserName       String?   @map("appraiser_name")
@@ -921,10 +1020,12 @@ model Appraisal {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt           DateTime? @map("deleted_at")
 
+  project       Project        @relation(fields: [projectId], references: [id])
   facility      CreditFacility @relation(fields: [facilityId], references: [id])
   disbursements Disbursement[]
 
   @@unique([facilityId, cycleNumber])
+  @@index([projectId])
   @@index([deletedAt])
   @@map("appraisal")
 }
@@ -933,6 +1034,7 @@ model Appraisal {
 /// expenditure it funded so the full "credit → spend" chain is traceable.
 model Disbursement {
   id            String    @id @default(uuid()) @db.Uuid
+  projectId     String    @map("project_id") @db.Uuid
   appraisalId   String    @map("appraisal_id") @db.Uuid
   expenditureId String?   @map("expenditure_id") @db.Uuid // funds disbursement → spend
   date          DateTime  @db.Date
@@ -943,9 +1045,11 @@ model Disbursement {
   /// Soft-delete marker. Per project invariant: deletes are never hard; rows are marked deleted_at = NOW() and filtered out of queries.
   deletedAt     DateTime? @map("deleted_at")
 
+  project     Project      @relation(fields: [projectId], references: [id])
   appraisal   Appraisal    @relation(fields: [appraisalId], references: [id])
   expenditure Expenditure? @relation(fields: [expenditureId], references: [id])
 
+  @@index([projectId])
   @@index([date])
   @@index([deletedAt])
   @@map("disbursement")
@@ -955,6 +1059,7 @@ model Disbursement {
 /// raised by legal request based on (a) units sold or (b) market revaluation.
 model CapAdjustment {
   id               String              @id @default(uuid()) @db.Uuid
+  projectId        String              @map("project_id") @db.Uuid
   facilityId       String              @map("facility_id") @db.Uuid
   priorCapUsd      Decimal             @map("prior_cap_usd") @db.Decimal(18, 2)
   newCapUsd        Decimal             @map("new_cap_usd") @db.Decimal(18, 2)
@@ -965,9 +1070,11 @@ model CapAdjustment {
   /// Soft-delete marker. Per project invariant: deletes are never hard.
   deletedAt        DateTime?           @map("deleted_at")
 
+  project    Project        @relation(fields: [projectId], references: [id])
   facility   CreditFacility @relation(fields: [facilityId], references: [id])
   adjustedBy User           @relation(fields: [adjustedByUserId], references: [id])
 
+  @@index([projectId])
   @@index([deletedAt])
   @@map("cap_adjustment")
 }
@@ -1006,6 +1113,8 @@ model ExchangeRate {
 /// attributed to the synthetic XLSX_IMPORT system user per D8.
 model AuditLog {
   id         String      @id @default(uuid()) @db.Uuid
+  /// Empty for rows that are not a project's property, such as the BANGUAT cache.
+  projectId  String?     @map("project_id") @db.Uuid
   timestamp  DateTime    @default(now())
   userId     String      @map("user_id") @db.Uuid
   entityType String      @map("entity_type") // "Expenditure", "RvUnit", etc.
@@ -1016,8 +1125,10 @@ model AuditLog {
   newValue   String?     @map("new_value") @db.Text // JSON-serialized
   context    String?     @db.Text // e.g., "Initial xlsx import 2026-05-22"
 
-  user User @relation(fields: [userId], references: [id])
+  user    User     @relation(fields: [userId], references: [id])
+  project Project? @relation(fields: [projectId], references: [id])
 
+  @@index([projectId])
   @@index([entityType, entityId])
   @@index([userId])
   @@index([timestamp])
@@ -1187,6 +1298,7 @@ model IsrObligation {
 /// Resolved flags stay in the table for audit trail.
 model DataQualityFlag {
   id                String                  @id @default(uuid()) @db.Uuid
+  projectId         String                  @map("project_id") @db.Uuid
   kind              DataQualityFlagKind
   severity          DataQualityFlagSeverity
   /// Workbook source location, e.g. "FCFCasas2!I97" or "Detalle egresos!row 64".
@@ -1215,8 +1327,10 @@ model DataQualityFlag {
   /// Soft-delete marker. Per project invariant: deletes are never hard.
   deletedAt         DateTime?               @map("deleted_at")
 
-  resolvedBy User? @relation(fields: [resolvedByUserId], references: [id])
+  project    Project @relation(fields: [projectId], references: [id])
+  resolvedBy User?   @relation(fields: [resolvedByUserId], references: [id])
 
+  @@index([projectId])
   @@index([kind])
   @@index([severity])
   @@index([relatedEntityType, relatedEntityId])
@@ -1330,8 +1444,9 @@ enum RvPaymentReconciliationStatus {
 /// friendly message + a link to the existing import.
 model BankStatementImport {
   id               String    @id @default(uuid()) @db.Uuid
+  projectId        String    @map("project_id") @db.Uuid
   fileName         String    @map("file_name")
-  fileSha256       String    @unique @map("file_sha256")
+  fileSha256       String    @map("file_sha256")
   fileSizeBytes    Int       @map("file_size_bytes")
   uploadedAt       DateTime  @default(now()) @map("uploaded_at")
   uploadedByUserId String    @map("uploaded_by_user_id") @db.Uuid
@@ -1343,9 +1458,12 @@ model BankStatementImport {
   /// queries, but the rows persist for audit per D21.
   deletedAt        DateTime? @map("deleted_at")
 
+  project    Project               @relation(fields: [projectId], references: [id])
   uploadedBy User                 @relation("BankStatementImportUploadedBy", fields: [uploadedByUserId], references: [id])
   sheets     BankStatementSheet[]
 
+  @@unique([projectId, fileSha256])
+  @@index([projectId])
   @@index([uploadedByUserId])
   @@index([uploadedAt])
   @@index([deletedAt])
@@ -1453,6 +1571,7 @@ model BankStatementRawRow {
 /// the next migration.
 model BankTransaction {
   id                   String                              @id @default(uuid()) @db.Uuid
+  projectId            String                              @map("project_id") @db.Uuid
   bankAccountId        String                              @map("bank_account_id") @db.Uuid
   transactionDate      DateTime                            @map("transaction_date") @db.Date
   /// Signed amount in the account's native currency. POSITIVE = inflow
@@ -1489,6 +1608,7 @@ model BankTransaction {
   /// soft-deletes prior rows and inserts fresh ones (preserving history).
   deletedAt            DateTime?                           @map("deleted_at")
 
+  project              Project               @relation(fields: [projectId], references: [id])
   bankAccount          BankAccount           @relation(fields: [bankAccountId], references: [id])
   bronzeRow            BankStatementRawRow   @relation(fields: [bronzeRowId], references: [id])
   classifiedBy         User?                 @relation("BankTransactionClassifiedBy", fields: [classifiedByUserId], references: [id])
@@ -1503,6 +1623,7 @@ model BankTransaction {
   /// matching pass itself is future work in 13e+).
   cashedCheques        IssuedCheque[]        @relation("ChequeCashedByBankTransaction")
 
+  @@index([projectId])
   @@index([bankAccountId, transactionDate])
   @@index([classificationStatus])
   @@index([bronzeRowId])
@@ -1526,6 +1647,9 @@ model BankTransaction {
 /// payment they saw in WhatsApp but the statement hasn't arrived yet).
 model RvPayment {
   id                   String                        @id @default(uuid()) @db.Uuid
+  projectId            String                        @map("project_id") @db.Uuid
+  /// CSV idempotency key. Empty on payments recorded one at a time.
+  sourceRef            String?                       @map("source_ref")
   rvUnitId             String                        @map("rv_unit_id") @db.Uuid
   bankTransactionId    String?                       @map("bank_transaction_id") @db.Uuid
   paymentDate          DateTime                      @map("payment_date") @db.Date
@@ -1543,10 +1667,13 @@ model RvPayment {
   /// Soft-delete marker per D21.
   deletedAt            DateTime?                     @map("deleted_at")
 
+  project         Project          @relation(fields: [projectId], references: [id])
   rvUnit          RvUnit           @relation(fields: [rvUnitId], references: [id])
   bankTransaction BankTransaction? @relation(fields: [bankTransactionId], references: [id])
   createdBy       User             @relation("RvPaymentCreatedBy", fields: [createdByUserId], references: [id])
 
+  @@unique([projectId, sourceRef])
+  @@index([projectId])
   @@index([rvUnitId])
   @@index([bankTransactionId])
   @@index([paymentDate])
@@ -1581,6 +1708,7 @@ model RvPayment {
 /// resolves them via the UI.
 model IssuedCheque {
   id                        String    @id @default(uuid()) @db.Uuid
+  projectId                 String    @map("project_id") @db.Uuid
   /// Cheque number from NO. CHEQUE column. Unique within (account, currency).
   chequeNumber              String    @map("cheque_number")
   /// Date of issue (FECHA column). Null when source had empty or
@@ -1628,11 +1756,13 @@ model IssuedCheque {
   updatedAt                 DateTime  @updatedAt @map("updated_at")
   deletedAt                 DateTime? @map("deleted_at")
 
+  project                 Project             @relation(fields: [projectId], references: [id])
   bankAccount             BankAccount?        @relation(fields: [bankAccountId], references: [id])
   bronzeRow               BankStatementRawRow @relation(fields: [bronzeRowId], references: [id])
   cashedByBankTransaction BankTransaction?    @relation("ChequeCashedByBankTransaction", fields: [cashedByBankTransactionId], references: [id])
   classifiedExpenditure   Expenditure?        @relation("ExpenditureClassifiedFromCheque", fields: [classifiedExpenditureId], references: [id])
 
+  @@index([projectId])
   @@index([bankAccountId, currency, chequeNumber])
   @@index([bronzeRowId])
   @@index([cashedByBankTransactionId])

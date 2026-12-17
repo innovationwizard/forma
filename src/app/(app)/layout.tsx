@@ -1,4 +1,8 @@
+import { Suspense } from "react";
+
+import { ProjectSwitcher } from "@/components/project/ProjectSwitcher";
 import { requireRole } from "@/lib/dal";
+import { listProjects } from "@/lib/project/active";
 
 /**
  * Auth gate for everything under the `(app)` route group. Every page rendered
@@ -21,5 +25,13 @@ export default async function AppLayout({
   children: React.ReactNode;
 }>) {
   await requireRole();
-  return <>{children}</>;
+  const projects = await listProjects();
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ProjectSwitcher projects={projects} />
+      </Suspense>
+      {children}
+    </>
+  );
 }

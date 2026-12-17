@@ -15,6 +15,7 @@
 
 import type { PrismaClient } from "@prisma/client";
 
+import { monthsRemaining } from "../project/window";
 import { anomalySnapshot } from "../calc/anomaly";
 import { budgetHealthAll } from "../calc/budget-health";
 import { burnRate } from "../calc/burn-rate";
@@ -39,9 +40,10 @@ export interface DashboardSnapshot {
   project: {
     id: string;
     name: string;
-    startDate: string;
-    projectedEndDate: string;
-    lockedExchangeRate: string;
+    startDate: string | null;
+    projectedEndDate: string | null;
+    lockedExchangeRate: string | null;
+    towers: { name: string; obraInicioDate: string; entregaDate: string; monthsRemaining: number }[];
     tcBudgetaryLabel: string | null;
     tcEffectiveTerrenoHistorical: string | null;
     ivaRate: string;
@@ -68,9 +70,10 @@ export interface DashboardSnapshot {
 
 export async function loadDashboardSnapshot(
   prisma: PrismaClient,
-  options: { now?: Date } = {},
+  options: { now?: Date; projectId: string },
 ): Promise<DashboardSnapshot> {
   const now = options.now ?? new Date();
+  const projectId = options.projectId;
 
   // Parallel fan-out — single round-trip from the caller's perspective.
   const [
@@ -84,9 +87,10 @@ export async function loadDashboardSnapshot(
     appraisal,
     isrObligations,
     flags,
+    towers,
   ] = await Promise.all([
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: projectId, deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -101,7 +105,7 @@ export async function loadDashboardSnapshot(
       },
     }),
     prisma.budgetCategory.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         id: true,
         code: true,
@@ -113,7 +117,7 @@ export async function loadDashboardSnapshot(
       orderBy: { sortOrder: "asc" },
     }),
     prisma.expenditure.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         categoryId: true,
         amountUsd: true,
@@ -126,11 +130,11 @@ export async function loadDashboardSnapshot(
     }),
     // Per Batch 7.5: PartnerContribution amounts feed into budget-health.
     prisma.partnerContribution.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { categoryId: true, amountUsd: true },
     }),
     prisma.monthlyProjection.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         monthNumber: true,
         monthDate: true,
@@ -148,7 +152,7 @@ export async function loadDashboardSnapshot(
     // Sorted client-side by trailing casa number after the fetch so the L0
     // RevenueBlock reads Casa 1, 2, …, 11 instead of lexical 1, 10, 11, 2, 3.
     prisma.rvUnit.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -160,7 +164,7 @@ export async function loadDashboardSnapshot(
       },
     }),
     prisma.creditFacility.findFirst({
-      where: { deletedAt: null, isActive: true },
+      where: { projectId, deletedAt: null, isActive: true },
       select: {
         id: true,
         lenderName: true,
@@ -171,7 +175,7 @@ export async function loadDashboardSnapshot(
       },
     }),
     prisma.appraisal.findFirst({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       orderBy: { cycleNumber: "desc" },
       select: {
         facilityId: true,
@@ -181,7 +185,7 @@ export async function loadDashboardSnapshot(
       },
     }),
     prisma.isrObligation.findMany({
-      where: { deletedAt: null, isActive: true },
+      where: { projectId, deletedAt: null, isActive: true },
       select: {
         uiLabel: true,
         rate: true,
@@ -192,14 +196,19 @@ export async function loadDashboardSnapshot(
       orderBy: { uiLabel: "asc" },
     }),
     prisma.dataQualityFlag.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { kind: true, severity: true, resolvedAt: true },
+    }),
+    prisma.tower.findMany({
+      where: { projectId, deletedAt: null },
+      orderBy: { name: "asc" },
+      select: { name: true, obraInicioDate: true, entregaDate: true },
     }),
   ]);
 
   const startDate = project.startDate;
   const projectedEndDate = project.projectedEndDate;
-  const currentMonth = monthsBetween(startDate, now);
+  const currentMonth = startDate == null ? 0 : monthsBetween(startDate, now);
   const totalBudgetSum = categories.reduce(
     (acc, c) => acc + Number(decimalString(c.budgetAmountUsd)),
     0,
@@ -220,12 +229,22 @@ export async function loadDashboardSnapshot(
     { projectMonth: currentMonth },
     partnerContributions, // Batch 7.5: roll PC amounts into matching categories
   );
-  const burnRateMetrics = burnRate(expenditures, {
-    projectStartDate: startDate,
-    projectEndDate: projectedEndDate,
-    now,
-    totalBudgetUsd,
-  });
+  const burnRateMetrics =
+    startDate != null && projectedEndDate != null
+      ? burnRate(expenditures, {
+          projectStartDate: startDate,
+          projectEndDate: projectedEndDate,
+          now,
+          totalBudgetUsd,
+        })
+      : {
+          monthlyBurnUsd: "0",
+          trailing3moUsd: "0",
+          projectedTotalUsd: totalBudgetUsd,
+          onBudgetProjection: true,
+          monthsActive: 0,
+          monthsRemaining: 0,
+        };
 
   // ── Block 2: revenue summary ──────────────────────────────────────────
   // Sort by trailing casa number so the per-unit table reads Casa 1..11 in
@@ -238,7 +257,10 @@ export async function loadDashboardSnapshot(
     if (bn != null) return 1;
     return a.name.localeCompare(b.name);
   });
-  const revenueMetrics = revenue(sortedRvUnits, { projectStartDate: startDate, now });
+  const revenueMetrics = revenue(sortedRvUnits, {
+    projectStartDate: startDate ?? now,
+    now,
+  });
 
   // ── Block 3: financial bottom line ────────────────────────────────────
   const ebitda = ebitdaSnapshot(monthlyProjections, totalBudgetUsd);
@@ -271,9 +293,16 @@ export async function loadDashboardSnapshot(
     project: {
       id: project.id,
       name: project.name,
-      startDate: project.startDate.toISOString().slice(0, 10),
-      projectedEndDate: project.projectedEndDate.toISOString().slice(0, 10),
-      lockedExchangeRate: decimalString(project.lockedExchangeRate),
+      startDate: project.startDate?.toISOString().slice(0, 10) ?? null,
+      projectedEndDate: project.projectedEndDate?.toISOString().slice(0, 10) ?? null,
+      lockedExchangeRate:
+        project.lockedExchangeRate == null ? null : decimalString(project.lockedExchangeRate),
+      towers: towers.map((tower) => ({
+        name: tower.name,
+        obraInicioDate: tower.obraInicioDate.toISOString().slice(0, 10),
+        entregaDate: tower.entregaDate.toISOString().slice(0, 10),
+        monthsRemaining: monthsRemaining(tower.obraInicioDate, tower.entregaDate, now),
+      })),
       tcBudgetaryLabel: project.tcBudgetaryLabel,
       tcEffectiveTerrenoHistorical:
         project.tcEffectiveTerrenoHistorical != null

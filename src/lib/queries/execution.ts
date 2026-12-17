@@ -32,15 +32,16 @@ export interface ExecutionSnapshot {
 
 export async function loadExecutionSnapshot(
   prisma: PrismaClient,
+  projectId: string,
   requestedMes: string | null,
 ): Promise<ExecutionSnapshot | null> {
   const [project, categories, expenditures, partnerContributions] = await Promise.all([
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: projectId, deletedAt: null },
       select: { startDate: true },
     }),
     prisma.budgetCategory.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         id: true,
         code: true,
@@ -52,7 +53,7 @@ export async function loadExecutionSnapshot(
       orderBy: { sortOrder: "asc" },
     }),
     prisma.expenditure.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         categoryId: true,
         amountUsd: true,
@@ -64,7 +65,7 @@ export async function loadExecutionSnapshot(
       },
     }),
     prisma.partnerContribution.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { categoryId: true, amountUsd: true, date: true },
     }),
   ]);
@@ -88,7 +89,10 @@ export async function loadExecutionSnapshot(
   const through = endOfMonthIso(selected);
   const windowedExpenditures = expenditures.filter((row) => isoDate(row.date) <= through);
   const windowedContributions = partnerContributions.filter((row) => isoDate(row.date) <= through);
-  const projectMonth = projectMonthIndex(project.startDate, new Date(`${through}T00:00:00.000Z`));
+  const projectMonth = projectMonthIndex(
+    project.startDate ?? new Date(`${through}T00:00:00.000Z`),
+    new Date(`${through}T00:00:00.000Z`),
+  );
 
   const budgetHealth = budgetHealthAll(
     categories,
@@ -106,15 +110,18 @@ export async function loadExecutionSnapshot(
 
 /// Project-wide month list for the category-page selector. Cheap aggregate;
 /// does not load the rows the health calc needs.
-export async function listExecutionMonths(prisma: PrismaClient): Promise<string[]> {
+export async function listExecutionMonths(
+  prisma: PrismaClient,
+  projectId: string,
+): Promise<string[]> {
   const [expenditures, contributions] = await Promise.all([
     prisma.expenditure.aggregate({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       _min: { date: true },
       _max: { date: true },
     }),
     prisma.partnerContribution.aggregate({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       _min: { date: true },
       _max: { date: true },
     }),

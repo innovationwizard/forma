@@ -13,6 +13,8 @@ import { notFound } from "next/navigation";
 import { ClassifyWidget } from "@/components/inbox/ClassifyWidget";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadInboxItem } from "@/lib/queries/inbox";
 import { can } from "@/lib/rbac/matrix";
 import { formatIsoDate, formatUsd } from "@/lib/format";
@@ -22,13 +24,15 @@ export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function InboxItemPage({ params }: PageProps) {
+export default async function InboxItemPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   const { role } = await requireRole();
   const canClassify = can(role, "UPDATE", "bank_transaction");
-  const snapshot = await loadInboxItem(prisma, id);
+  const project = await resolveActiveProject((await searchParams).proyecto);
+  const snapshot = await loadInboxItem(prisma, project.id, id);
   if (snapshot == null) notFound();
 
   const tx = snapshot.transaction;
@@ -38,7 +42,7 @@ export default async function InboxItemPage({ params }: PageProps) {
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/inbox"
+          href={withProyecto("/inbox", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver a la bandeja

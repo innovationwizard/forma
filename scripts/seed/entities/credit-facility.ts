@@ -26,6 +26,7 @@ export interface CreditFacilityIndex {
 export async function seedCreditFacilities(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   userId: string,
   importStamp: string,
 ): Promise<CreditFacilityIndex> {
@@ -37,6 +38,7 @@ export async function seedCreditFacilities(
 
   for (const f of bundle.creditFacilities) {
     const data = {
+      projectId,
       lenderName: f.lenderName,
       facilityType: f.facilityType,
       mechanism: f.mechanism,
@@ -50,6 +52,7 @@ export async function seedCreditFacilities(
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.creditFacility.findFirst({
         where: {
+          projectId,
           lenderName: f.lenderName,
           facilityType: f.facilityType,
           deletedAt: null,

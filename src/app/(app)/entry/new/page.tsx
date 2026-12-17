@@ -17,14 +17,20 @@ import Link from "next/link";
 import { NewExpenditureForm } from "@/components/entry/NewExpenditureForm";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadEntryFormChoices } from "@/lib/queries/entry-form";
 import { can } from "@/lib/rbac/matrix";
-import { decimalString } from "@/lib/calc/currency";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewExpenditurePage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function NewExpenditurePage({ searchParams }: PageProps) {
   const { role } = await requireRole();
+  const active = await resolveActiveProject((await searchParams).proyecto);
   const canCreate = can(role, "CREATE", "expenditure");
 
   if (!canCreate) {
@@ -32,7 +38,7 @@ export default async function NewExpenditurePage() {
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
         <section className="border-foreground/10 bg-card text-card-foreground rounded-2xl border p-6 shadow-sm">
           <Link
-            href="/"
+            href={withProyecto("/", active.key)}
             className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
           >
             ← Volver al tablero
@@ -52,19 +58,13 @@ export default async function NewExpenditurePage() {
     );
   }
 
-  const [choices, project] = await Promise.all([
-    loadEntryFormChoices(prisma),
-    prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
-      select: { lockedExchangeRate: true },
-    }),
-  ]);
+  const choices = await loadEntryFormChoices(prisma, active.id);
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", active.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Back to dashboard
@@ -78,7 +78,8 @@ export default async function NewExpenditurePage() {
 
       <NewExpenditureForm
         choices={choices}
-        defaultExchangeRate={decimalString(project.lockedExchangeRate)}
+        defaultExchangeRate={active.lockedExchangeRate ?? "1"}
+        proyecto={active.key}
       />
     </main>
   );

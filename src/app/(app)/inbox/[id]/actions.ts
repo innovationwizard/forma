@@ -76,6 +76,7 @@ export async function classifyAsExpenditureAction(
     where: { id: data.bankTransactionId, deletedAt: null },
     select: {
       id: true,
+      projectId: true,
       bankAccountId: true,
       transactionDate: true,
       amountSigned: true,
@@ -94,7 +95,12 @@ export async function classifyAsExpenditureAction(
 
   // Verify category ↔ partition coherence (matches the manual-entry guard).
   const category = await prisma.budgetCategory.findFirst({
-    where: { id: data.categoryId, partitionId: data.partitionId, deletedAt: null },
+    where: {
+      id: data.categoryId,
+      partitionId: data.partitionId,
+      projectId: tx.projectId,
+      deletedAt: null,
+    },
     select: { id: true },
   });
   if (category == null) {
@@ -116,6 +122,7 @@ export async function classifyAsExpenditureAction(
     await prisma.$transaction(async (txDb) => {
       const created = await txDb.expenditure.create({
         data: {
+          projectId: tx.projectId,
           date: tx.transactionDate,
           vendorRaw: data.vendorRaw,
           partnerId: data.partnerId,
@@ -227,6 +234,7 @@ export async function classifyAsRvPaymentAction(
     where: { id: data.bankTransactionId, deletedAt: null },
     select: {
       id: true,
+      projectId: true,
       transactionDate: true,
       amountSigned: true,
       currency: true,
@@ -242,7 +250,7 @@ export async function classifyAsRvPaymentAction(
     };
   }
   const rvUnit = await prisma.rvUnit.findFirst({
-    where: { id: data.rvUnitId, deletedAt: null },
+    where: { id: data.rvUnitId, projectId: tx.projectId, deletedAt: null },
     select: { id: true },
   });
   if (rvUnit == null) {
@@ -278,6 +286,7 @@ export async function classifyAsRvPaymentAction(
     await prisma.$transaction(async (txDb) => {
       const created = await txDb.rvPayment.create({
         data: {
+          projectId: tx.projectId,
           rvUnitId: data.rvUnitId,
           bankTransactionId: tx.id,
           paymentDate: new Date(`${paymentDate}T00:00:00Z`),

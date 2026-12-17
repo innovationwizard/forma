@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils";
 
 interface ReforecastCardProps {
   reforecast: Reforecast;
+  towers?: readonly { name: string; monthsRemaining: number }[];
 }
 
-export function ReforecastCard({ reforecast }: ReforecastCardProps) {
+export function ReforecastCard({ reforecast, towers = [] }: ReforecastCardProps) {
   const monthly = reforecast.perMonthUsd;
   const remainingNegative = Number(reforecast.remainingUsd) < 0;
 
@@ -64,8 +65,21 @@ export function ReforecastCard({ reforecast }: ReforecastCardProps) {
         >
           {formatUsd(reforecast.remainingUsd)}
         </dd>
-        <dt className="text-foreground/50">Meses restantes</dt>
-        <dd className="text-foreground text-right tabular-nums">{reforecast.monthsRemaining}</dd>
+        {towers.length > 0 ? (
+          towers.map((tower) => (
+            <span key={tower.name} className="contents">
+              <dt className="text-foreground/50">Torre {tower.name}</dt>
+              <dd className="text-foreground text-right tabular-nums">
+                {tower.monthsRemaining} meses restantes
+              </dd>
+            </span>
+          ))
+        ) : (
+          <>
+            <dt className="text-foreground/50">Meses restantes</dt>
+            <dd className="text-foreground text-right tabular-nums">{reforecast.monthsRemaining}</dd>
+          </>
+        )}
       </dl>
     </section>
   );

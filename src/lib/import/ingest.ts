@@ -69,11 +69,12 @@ export async function ingestBankStatement(
     fileName: string;
     fileBuffer: ArrayBuffer;
     uploadedByUserId: string;
+    projectId: string;
   },
 ): Promise<IngestResult> {
   const fileSha256 = sha256Hex(args.fileBuffer);
-  const existing = await prisma.bankStatementImport.findUnique({
-    where: { fileSha256 },
+  const existing = await prisma.bankStatementImport.findFirst({
+    where: { projectId: args.projectId, fileSha256 },
     select: { id: true },
   });
   if (existing != null) {
@@ -100,7 +101,7 @@ export async function ingestBankStatement(
     if (s.detected?.accountNumber != null) accountNumbersWanted.add(s.detected.accountNumber);
   }
   const accountRows = await prisma.bankAccount.findMany({
-    where: { deletedAt: null },
+    where: { projectId: args.projectId, deletedAt: null },
     select: { id: true, accountNumber: true },
   });
   const accountIdByNumber = new Map<string, string>();
@@ -132,6 +133,7 @@ export async function ingestBankStatement(
   await prisma.$transaction(async (tx) => {
     const importRow = await tx.bankStatementImport.create({
       data: {
+        projectId: args.projectId,
         fileName: args.fileName,
         fileSha256,
         fileSizeBytes: args.fileBuffer.byteLength,
@@ -242,6 +244,7 @@ export async function ingestBankStatement(
           try {
             await tx.bankTransaction.create({
               data: {
+                projectId: args.projectId,
                 bankAccountId: detectedBankAccountId,
                 transactionDate: new Date(`${candidate.transactionDate}T00:00:00Z`),
                 amountSigned: candidate.amountSigned,
@@ -262,6 +265,7 @@ export async function ingestBankStatement(
               summary.silverDuplicatesCount += 1;
               await tx.dataQualityFlag.create({
                 data: {
+                  projectId: args.projectId,
                   kind: "DUPLICATE_OF_PRIOR_IMPORT",
                   severity: "INFO",
                   sourceWorkbookRef: `BankStatementImport:${importId}/Sheet:${sheet.name}/RowIdx:${candidate.bronzeRowIndex}`,
@@ -303,6 +307,7 @@ export async function ingestBankStatement(
           try {
             await tx.issuedCheque.create({
               data: {
+                projectId: args.projectId,
                 chequeNumber: candidate.chequeNumber,
                 issueDate: candidate.issueDate
                   ? new Date(`${candidate.issueDate}T00:00:00Z`)
@@ -327,6 +332,7 @@ export async function ingestBankStatement(
               summary.issuedChequesDuplicatesCount += 1;
               await tx.dataQualityFlag.create({
                 data: {
+                  projectId: args.projectId,
                   kind: "DUPLICATE_OF_PRIOR_IMPORT",
                   severity: "INFO",
                   sourceWorkbookRef: `BankStatementImport:${importId}/Sheet:${sheet.name}/RowIdx:${candidate.bronzeRowIndex}`,
@@ -352,6 +358,7 @@ export async function ingestBankStatement(
       for (const flag of parseResult.flags) {
         await tx.dataQualityFlag.create({
           data: {
+            projectId: args.projectId,
             kind: "BANK_PARSER_WARNING",
             severity: flag.severity,
             sourceWorkbookRef:

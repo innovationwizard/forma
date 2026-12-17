@@ -46,13 +46,14 @@ export interface CasaConciliacionSnapshot {
 
 export async function loadCasaConciliacion(
   prisma: PrismaClient,
+  projectId: string,
   id: string,
   options: { now?: Date } = {},
 ): Promise<CasaConciliacionSnapshot | null> {
   const now = options.now ?? new Date();
 
   const unit = await prisma.rvUnit.findFirst({
-    where: { id, deletedAt: null },
+    where: { id, projectId, deletedAt: null },
     include: {
       buyer: { select: { id: true, name: true } },
       payments: {
@@ -68,11 +69,11 @@ export async function loadCasaConciliacion(
 
   const [project, monthlies] = await Promise.all([
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: unit.projectId, deletedAt: null },
       select: { startDate: true, lockedExchangeRate: true },
     }),
     prisma.monthlyProjection.findMany({
-      where: { deletedAt: null },
+      where: { projectId: unit.projectId, deletedAt: null },
       orderBy: { monthNumber: "asc" },
       select: { monthNumber: true, monthDate: true, revenuePerHouse: true },
     }),
@@ -99,12 +100,13 @@ export async function loadCasaConciliacion(
     notes: p.notes,
   }));
 
+  const startDate = project.startDate ?? now;
   const report = reconcileCasa(unit.name, planned, paymentsInput, {
     now,
-    projectStartDate: project.startDate,
+    projectStartDate: startDate,
   });
 
-  const currentMonth = currentProjectMonth(project.startDate, now);
+  const currentMonth = currentProjectMonth(startDate, now);
   return {
     unit: {
       id: unit.id,
@@ -112,15 +114,16 @@ export async function loadCasaConciliacion(
       status: unit.status,
       salePriceSinIvaUsd:
         unit.salePriceSinIvaUsd != null ? decimalString(unit.salePriceSinIvaUsd) : null,
-      engancheRate: decimalString(unit.engancheRate),
+      engancheRate: unit.engancheRate == null ? "" : decimalString(unit.engancheRate),
       saleMonth: unit.saleMonth,
       deliveryMonth: unit.deliveryMonth,
       buyer: unit.buyer,
     },
     project: {
-      startDate: project.startDate.toISOString().slice(0, 10),
+      startDate: startDate.toISOString().slice(0, 10),
       currentMonth,
-      lockedExchangeRate: decimalString(project.lockedExchangeRate),
+      lockedExchangeRate:
+        project.lockedExchangeRate == null ? "" : decimalString(project.lockedExchangeRate),
     },
     report,
     noBuyerYet: unit.status !== "SOLD",

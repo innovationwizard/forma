@@ -9,12 +9,14 @@ interface ProjectRatesFormProps {
   initialLockedExchangeRate: string;
   initialIvaRate: string;
   canEdit: boolean;
+  proyecto: string;
 }
 
 export function ProjectRatesForm({
   initialLockedExchangeRate,
   initialIvaRate,
   canEdit,
+  proyecto,
 }: ProjectRatesFormProps) {
   const [tc, setTc] = useState(initialLockedExchangeRate);
   const [iva, setIva] = useState(initialIvaRate);
@@ -44,6 +46,7 @@ export function ProjectRatesForm({
         lockedExchangeRate: tc !== initialLockedExchangeRate ? tc : null,
         ivaRate: iva !== initialIvaRate ? iva : null,
         reason: reason.trim(),
+        proyecto,
       });
       if (!result.ok) setError(result.message);
       else {

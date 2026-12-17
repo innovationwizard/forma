@@ -18,6 +18,8 @@ import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { decimalAdd } from "@/lib/calc/currency";
 import { formatMonthLabel, parseMes } from "@/lib/execution/month";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadExecutionSnapshot } from "@/lib/queries/execution";
 
 export const dynamic = "force-dynamic";
@@ -29,14 +31,15 @@ interface PageProps {
 export default async function EjecucionPage({ searchParams }: PageProps) {
   await requireRole();
   const raw = await searchParams;
+  const project = await resolveActiveProject(raw.proyecto);
   const requested = parseMes(firstString(raw["mes"]));
-  const snapshot = await loadExecutionSnapshot(prisma, requested);
+  const snapshot = await loadExecutionSnapshot(prisma, project.id, requested);
 
   if (snapshot == null) {
     return (
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
         <header>
-          <BackToDashboard />
+          <BackToDashboard proyecto={project.key} />
           <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-tight">EJECUCIÓN</h1>
         </header>
         <p className="text-foreground/60 text-sm">Sin gastos registrados.</p>
@@ -62,7 +65,7 @@ export default async function EjecucionPage({ searchParams }: PageProps) {
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
-        <BackToDashboard />
+        <BackToDashboard proyecto={project.key} />
         <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="text-foreground text-2xl font-semibold tracking-tight">EJECUCIÓN</h1>
           <span className="text-foreground/60 text-sm tabular-nums">
@@ -74,20 +77,25 @@ export default async function EjecucionPage({ searchParams }: PageProps) {
             action="/ejecucion"
             months={snapshot.months}
             selected={snapshot.selected}
+            hidden={{ proyecto: project.key }}
           />
         </div>
       </header>
 
       <HealthHeader totalBudgetUsd={totalBudgetUsd} totalSpentUsd={totalSpentUsd} />
-      <CategoryBars categories={snapshot.budgetHealth} mes={snapshot.selected} />
+      <CategoryBars
+        categories={snapshot.budgetHealth}
+        mes={snapshot.selected}
+        proyecto={project.key}
+      />
     </main>
   );
 }
 
-function BackToDashboard() {
+function BackToDashboard({ proyecto }: { proyecto: string }) {
   return (
     <Link
-      href="/"
+      href={withProyecto("/", proyecto)}
       className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
     >
       ← Volver al tablero

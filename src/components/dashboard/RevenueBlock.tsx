@@ -14,13 +14,15 @@ import Link from "next/link";
 
 import type { RevenueMetrics } from "@/lib/calc/types";
 import { formatPct, formatUsd } from "@/lib/format";
+import { withProyecto } from "@/lib/project/href";
 import { cn } from "@/lib/utils";
 
 interface RevenueBlockProps {
   revenue: RevenueMetrics;
+  proyecto?: string;
 }
 
-export function RevenueBlock({ revenue }: RevenueBlockProps) {
+export function RevenueBlock({ revenue, proyecto }: RevenueBlockProps) {
   const totalProjected = Number(revenue.totalProjectedSinIvaUsd);
   const realized = Number(revenue.realizedToDateUsd);
   const realizedFraction = totalProjected > 0 ? realized / totalProjected : 0;
@@ -74,7 +76,11 @@ export function RevenueBlock({ revenue }: RevenueBlockProps) {
                 <tr key={u.name} className={cn(isSold ? "bg-emerald-50/40" : undefined)}>
                   <td className="text-foreground py-2 pr-3 font-medium">
                     <Link
-                      href={`/casa/${u.id}/conciliacion`}
+                      href={
+                        proyecto != null && proyecto.length > 0
+                          ? withProyecto(`/casa/${u.id}/conciliacion`, proyecto)
+                          : `/casa/${u.id}/conciliacion`
+                      }
                       className="hover:underline"
                       aria-label={`Abrir conciliación de ${u.name}`}
                     >

@@ -15,26 +15,26 @@ import { isoDate } from "../execution/month";
 
 const CASH_CONTRIBUTION_KINDS = ["CASH_CALL", "CASH_PURCHASE", "DISTRIBUTION"] as const;
 
-export async function loadCashFlow(prisma: PrismaClient): Promise<CashFlow> {
+export async function loadCashFlow(prisma: PrismaClient, projectId: string): Promise<CashFlow> {
   const [expenditures, payments, contributions, disbursements, facility] = await Promise.all([
     prisma.expenditure.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { date: true, amountUsd: true },
     }),
     prisma.rvPayment.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { paymentDate: true, amountUsd: true },
     }),
     prisma.partnerContribution.findMany({
-      where: { deletedAt: null, kind: { in: [...CASH_CONTRIBUTION_KINDS] } },
+      where: { projectId, deletedAt: null, kind: { in: [...CASH_CONTRIBUTION_KINDS] } },
       select: { date: true, amountUsd: true },
     }),
     prisma.disbursement.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { date: true, amountUsd: true },
     }),
     prisma.creditFacility.findFirst({
-      where: { deletedAt: null, isActive: true },
+      where: { projectId, deletedAt: null, isActive: true },
       select: { annualRate: true },
     }),
   ]);

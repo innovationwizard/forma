@@ -49,9 +49,10 @@ export interface AnomaliesFilters {
 
 export async function loadAnomalies(
   prisma: PrismaClient,
+  projectId: string,
   filters: AnomaliesFilters,
 ): Promise<AnomaliesSnapshot> {
-  const where: Record<string, unknown> = { deletedAt: null };
+  const where: Record<string, unknown> = { projectId, deletedAt: null };
   if (!filters.includeResolved) where["resolvedAt"] = null;
   if (filters.severity != null) where["severity"] = filters.severity;
 
@@ -62,7 +63,7 @@ export async function loadAnomalies(
       take: 200,
     }),
     prisma.dataQualityFlag.findMany({
-      where: { deletedAt: null, resolvedAt: null },
+      where: { projectId, deletedAt: null, resolvedAt: null },
       select: { severity: true },
     }),
   ]);

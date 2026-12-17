@@ -11,22 +11,29 @@
 import Link from "next/link";
 
 import { requireRole } from "@/lib/dal";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { can } from "@/lib/rbac/matrix";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsIndexPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function SettingsIndexPage({ searchParams }: PageProps) {
   const { role } = await requireRole();
+  const project = await resolveActiveProject((await searchParams).proyecto);
 
   const tiles = [
     {
-      href: "/settings/budget",
+      href: withProyecto("/settings/budget", project.key),
       label: "Categorías del presupuesto",
       blurb: "Editar los presupuestos por categoría. Cada cambio requiere motivo + queda auditado.",
       visible: can(role, "READ", "budget_category"),
     },
     {
-      href: "/settings/rates",
+      href: withProyecto("/settings/rates", project.key),
       label: "Tasas y tipos de cambio",
       blurb: "TC anclado · IVA · tasas de ISR. Base de todos los cálculos.",
       visible: can(role, "READ", "project") || can(role, "READ", "isr_obligation"),
@@ -43,7 +50,7 @@ export default async function SettingsIndexPage() {
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver al tablero

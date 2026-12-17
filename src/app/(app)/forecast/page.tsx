@@ -25,15 +25,22 @@ import Link from "next/link";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadForecastSnapshot } from "@/lib/queries/forecast";
 import { formatPct, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function ForecastPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function ForecastPage({ searchParams }: PageProps) {
   await requireRole();
-  const snapshot = await loadForecastSnapshot(prisma);
+  const active = await resolveActiveProject((await searchParams).proyecto);
+  const snapshot = await loadForecastSnapshot(prisma, active.id);
   const { projection, project, creditFacility, amortizationRule } = snapshot;
   const ret = projection.returns;
 
@@ -41,7 +48,7 @@ export default async function ForecastPage() {
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", active.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver al tablero

@@ -11,14 +11,17 @@ import type { PrismaClient } from "@prisma/client";
 import { monthlyResult, type MonthlyResult } from "../calc/monthly-result";
 import { isoDate } from "../execution/month";
 
-export async function loadMonthlyResult(prisma: PrismaClient): Promise<MonthlyResult> {
+export async function loadMonthlyResult(
+  prisma: PrismaClient,
+  projectId: string,
+): Promise<MonthlyResult> {
   const [expenditures, payments] = await Promise.all([
     prisma.expenditure.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { date: true, amountUsd: true },
     }),
     prisma.rvPayment.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: { paymentDate: true, amountUsd: true },
     }),
   ]);

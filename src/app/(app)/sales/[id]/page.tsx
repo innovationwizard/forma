@@ -17,6 +17,8 @@ import { StatusActions } from "@/components/sales/StatusActions";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { loadEntryFormChoices } from "@/lib/queries/entry-form";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadSalesDetail } from "@/lib/queries/sales";
 import { can } from "@/lib/rbac/matrix";
 import { formatIsoDate, formatPct, formatUsd } from "@/lib/format";
@@ -26,14 +28,16 @@ export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function SalesDetailPage({ params }: PageProps) {
+export default async function SalesDetailPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   const { role } = await requireRole();
+  const project = await resolveActiveProject((await searchParams).proyecto);
   const [snapshot, choices] = await Promise.all([
-    loadSalesDetail(prisma, id),
-    loadEntryFormChoices(prisma),
+    loadSalesDetail(prisma, project.id, id),
+    loadEntryFormChoices(prisma, project.id),
   ]);
   if (snapshot == null) notFound();
 
@@ -46,7 +50,7 @@ export default async function SalesDetailPage({ params }: PageProps) {
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/sales"
+          href={withProyecto("/sales", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver a ventas
@@ -59,7 +63,7 @@ export default async function SalesDetailPage({ params }: PageProps) {
             </span>
           </div>
           <Link
-            href={`/casa/${u.id}/conciliacion`}
+            href={withProyecto(`/casa/${u.id}/conciliacion`, project.key)}
             className="text-foreground/60 hover:text-foreground text-xs underline"
           >
             Ver conciliación →

@@ -32,16 +32,24 @@ import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { formatIsoDate } from "@/lib/format";
 import { loadDashboardSnapshot } from "@/lib/queries/dashboard";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { can } from "@/lib/rbac/matrix";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function DashboardPage({ searchParams }: PageProps) {
+  const raw = await searchParams;
+  const project = await resolveActiveProject(raw.proyecto);
   const [{ role }, snapshot, unclassifiedCount] = await Promise.all([
     requireRole(),
-    loadDashboardSnapshot(prisma),
+    loadDashboardSnapshot(prisma, { projectId: project.id }),
     prisma.bankTransaction.count({
-      where: { classificationStatus: "UNCLASSIFIED", deletedAt: null },
+      where: { projectId: project.id, classificationStatus: "UNCLASSIFIED", deletedAt: null },
     }),
   ]);
   const canCreate = can(role, "CREATE", "expenditure");
@@ -64,7 +72,7 @@ export default async function DashboardPage() {
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-3">
         <Link
-          href="/"
+          href={withProyecto("/", project.key)}
           className="text-foreground inline-flex w-fit transition-opacity hover:opacity-80"
         >
           <FormaLogo variant="horizontal-full" />
@@ -74,10 +82,25 @@ export default async function DashboardPage() {
             <h1 className="font-heading text-foreground text-2xl font-semibold tracking-tight">
               {snapshot.project.name}
             </h1>
-            <p className="text-foreground/60 mt-1 text-sm">
-              Mes {snapshot.project.currentMonth} · {formatIsoDate(snapshot.project.startDate)} →{" "}
-              {formatIsoDate(snapshot.project.projectedEndDate)}
-            </p>
+            {snapshot.project.towers.length > 0 ? (
+              <ul className="text-foreground/60 mt-1 text-sm">
+                {snapshot.project.towers.map((tower) => (
+                  <li key={tower.name}>
+                    Torre {tower.name} · {formatIsoDate(tower.obraInicioDate)} →{" "}
+                    {formatIsoDate(tower.entregaDate)} · {tower.monthsRemaining} meses restantes
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-foreground/60 mt-1 text-sm">
+                Mes {snapshot.project.currentMonth} ·{" "}
+                {snapshot.project.startDate != null ? formatIsoDate(snapshot.project.startDate) : ""}{" "}
+                →{" "}
+                {snapshot.project.projectedEndDate != null
+                  ? formatIsoDate(snapshot.project.projectedEndDate)
+                  : ""}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <span className="text-foreground/60 text-sm tabular-nums">
@@ -88,44 +111,44 @@ export default async function DashboardPage() {
               })}
             </span>
             <Link
-              href="/ejecucion"
+              href={withProyecto("/ejecucion", project.key)}
               className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Ejecución
             </Link>
             <Link
-              href="/resultado"
+              href={withProyecto("/resultado", project.key)}
               className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Resultado
             </Link>
             <Link
-              href="/flujo"
+              href={withProyecto("/flujo", project.key)}
               className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Flujo
             </Link>
             <Link
-              href="/sales"
+              href={withProyecto("/sales", project.key)}
               className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Ventas
             </Link>
             <Link
-              href="/forecast"
+              href={withProyecto("/forecast", project.key)}
               className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Proyección
             </Link>
             <Link
-              href="/settings"
+              href={withProyecto("/settings", project.key)}
               className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Ajustes
             </Link>
             {canClassify ? (
               <Link
-                href="/inbox"
+                href={withProyecto("/inbox", project.key)}
                 className="border-foreground/20 text-foreground inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
               >
                 Bandeja
@@ -139,14 +162,20 @@ export default async function DashboardPage() {
             {canCreate ? (
               <>
                 <Link
-                  href="/import/new"
+                  href={withProyecto("/import/new", project.key)}
                   className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
                 >
                   Importar estado
                 </Link>
                 <Link
-                  href="/entry/new"
+                  href={withProyecto("/cargar", project.key)}
                   className="bg-foreground text-background rounded-md px-3 py-1.5 text-xs font-medium"
+                >
+                  Cargar
+                </Link>
+                <Link
+                  href={withProyecto("/entry/new", project.key)}
+                  className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
                 >
                   + Nueva transacción
                 </Link>
@@ -154,7 +183,7 @@ export default async function DashboardPage() {
             ) : null}
           </div>
         </div>
-        <AnomalyBadges anomalies={snapshot.anomalies} />
+        <AnomalyBadges anomalies={snapshot.anomalies} proyecto={project.key} />
       </header>
 
       {/* Block 1 — cost summary per D25. Per Jorge directive 2026-05-29 the
@@ -163,10 +192,10 @@ export default async function DashboardPage() {
           cards live below the bottom-line block as supporting context. */}
       <HealthHeader totalBudgetUsd={totalBudgetUsd} totalSpentUsd={totalSpentUsd} />
 
-      <CategoryBars categories={snapshot.budgetHealth} />
+      <CategoryBars categories={snapshot.budgetHealth} proyecto={project.key} />
 
       {/* Block 2 — revenue summary per D27 */}
-      <RevenueBlock revenue={snapshot.revenue} />
+      <RevenueBlock revenue={snapshot.revenue} proyecto={project.key} />
 
       {/* Block 3 — financial bottom line per D28 */}
       <FinancialBottomLine
@@ -180,9 +209,20 @@ export default async function DashboardPage() {
           Jorge directive 2026-05-29 so the CEO's primary view is the
           category list. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <BurnRateCard burnRate={snapshot.burnRate} />
-        <ProjectionCard burnRate={snapshot.burnRate} totalBudgetUsd={totalBudgetUsd} />
-        <ReforecastCard reforecast={cashReforecast} />
+        {snapshot.project.towers.length === 0 ? (
+          <>
+            <BurnRateCard burnRate={snapshot.burnRate} />
+            <ProjectionCard burnRate={snapshot.burnRate} totalBudgetUsd={totalBudgetUsd} />
+          </>
+        ) : null}
+        <ReforecastCard
+          reforecast={
+            snapshot.project.towers.length > 0
+              ? { ...cashReforecast, perMonthUsd: null }
+              : cashReforecast
+          }
+          towers={snapshot.project.towers}
+        />
       </div>
     </main>
   );

@@ -40,6 +40,7 @@ export interface MonthlyProjectionSeedResult {
 export async function seedMonthlyProjections(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   userId: string,
   importStamp: string,
 ): Promise<MonthlyProjectionSeedResult> {
@@ -74,6 +75,7 @@ export async function seedMonthlyProjections(
     }
 
     const data = {
+      projectId,
       monthNumber: m.monthNumber,
       monthDate: new Date(m.monthDate),
       ...costColumns,
@@ -93,7 +95,7 @@ export async function seedMonthlyProjections(
 
     const wasCreated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.monthlyProjection.findUnique({
-        where: { monthNumber: m.monthNumber },
+        where: { projectId_monthNumber: { projectId, monthNumber: m.monthNumber } },
         select: { id: true },
       });
       if (existing) {

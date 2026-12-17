@@ -89,13 +89,19 @@ async function main(): Promise<void> {
     );
 
     // ── 3. Budget hierarchy (L1 → L2 → L3) ───────────────────────────────
-    const budget = await seedBudget(prisma, bundle, userId, importStamp);
+    const budget = await seedBudget(prisma, bundle, projectResult.projectId, userId, importStamp);
     process.stdout.write(
       `[3/12] Budget: ${budget.counts.partitions} partitions, ${budget.counts.categories} categories, ${budget.counts.subItems} sub-items\n`,
     );
 
     // ── 4. BankAccounts ──────────────────────────────────────────────────
-    const bankAccounts = await seedBankAccounts(prisma, bundle, userId, importStamp);
+    const bankAccounts = await seedBankAccounts(
+      prisma,
+      bundle,
+      projectResult.projectId,
+      userId,
+      importStamp,
+    );
     process.stdout.write(
       `[4/12] BankAccounts: ${bankAccounts.created} created, ${bankAccounts.updated} updated (9 expected)\n`,
     );
@@ -107,13 +113,26 @@ async function main(): Promise<void> {
     );
 
     // ── 6. RvUnits + RvReservations ──────────────────────────────────────
-    const rvUnits = await seedRvUnits(prisma, bundle, partners, userId, importStamp);
+    const rvUnits = await seedRvUnits(
+      prisma,
+      bundle,
+      projectResult.projectId,
+      partners,
+      userId,
+      importStamp,
+    );
     process.stdout.write(
       `[6/12] RvUnits: ${rvUnits.unitsCreated} created, ${rvUnits.unitsUpdated} updated; reservations: ${rvUnits.reservationsCreated}\n`,
     );
 
     // ── 7. MonthlyProjections ────────────────────────────────────────────
-    const projections = await seedMonthlyProjections(prisma, bundle, userId, importStamp);
+    const projections = await seedMonthlyProjections(
+      prisma,
+      bundle,
+      projectResult.projectId,
+      userId,
+      importStamp,
+    );
     process.stdout.write(
       `[7/12] MonthlyProjections: ${projections.created} created, ${projections.updated} updated (36 expected)\n`,
     );
@@ -124,7 +143,13 @@ async function main(): Promise<void> {
     }
 
     // ── 8. CreditFacility + AmortizationRule ─────────────────────────────
-    const cf = await seedCreditFacilities(prisma, bundle, userId, importStamp);
+    const cf = await seedCreditFacilities(
+      prisma,
+      bundle,
+      projectResult.projectId,
+      userId,
+      importStamp,
+    );
     process.stdout.write(
       `[8/12] CreditFacility: ${cf.facilitiesCreated}+${cf.facilitiesUpdated}; AmortizationRule: ${cf.rulesCreated}+${cf.rulesUpdated}\n`,
     );
@@ -153,6 +178,7 @@ async function main(): Promise<void> {
     const exp = await seedExpenditures(
       prisma,
       bundle,
+      projectResult.projectId,
       bankAccounts,
       partners,
       budget,
@@ -169,7 +195,13 @@ async function main(): Promise<void> {
     }
 
     // ── 12. DataQualityFlags ─────────────────────────────────────────────
-    const dqf = await seedDataQualityFlags(prisma, bundle, userId, importStamp);
+    const dqf = await seedDataQualityFlags(
+      prisma,
+      bundle,
+      projectResult.projectId,
+      userId,
+      importStamp,
+    );
     process.stdout.write(
       `[12/12] DataQualityFlags: ${dqf.created} created, ${dqf.updated} updated, ${dqf.orphaned} orphaned (soft-deleted)\n`,
     );

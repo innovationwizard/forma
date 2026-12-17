@@ -40,6 +40,7 @@ export interface ExpenditureSeedResult {
 export async function seedExpenditures(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   bankAccounts: BankAccountIndex,
   partners: PartnerIndex,
   budget: BudgetIndex,
@@ -168,6 +169,7 @@ export async function seedExpenditures(
     }
 
     const data = {
+      projectId,
       bankAccountId,
       partnerId,
       vendorRaw: e.counterpartyName,
@@ -199,7 +201,12 @@ export async function seedExpenditures(
     const wasCreated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       // sourceWorkbookRef is @unique per Batch 6.6 → bulletproof idempotency.
       const existing = await tx.expenditure.findUnique({
-        where: { sourceWorkbookRef: e.sourceWorkbookRef },
+        where: {
+          projectId_sourceWorkbookRef: {
+            projectId,
+            sourceWorkbookRef: e.sourceWorkbookRef,
+          },
+        },
         select: { id: true },
       });
       if (existing) {

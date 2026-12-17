@@ -23,6 +23,7 @@ export interface BudgetIndex {
 export async function seedBudget(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   userId: string,
   importStamp: string,
 ): Promise<BudgetIndex> {
@@ -34,7 +35,7 @@ export async function seedBudget(
   for (const p of bundle.budgetExecutionPartitions) {
     const id = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const ex = await tx.budgetExecutionPartition.findUnique({
-        where: { code: p.code },
+        where: { projectId_code: { projectId, code: p.code } },
         select: { id: true },
       });
       if (ex) {
@@ -51,7 +52,7 @@ export async function seedBudget(
         return u.id;
       }
       const c = await tx.budgetExecutionPartition.create({
-        data: { code: p.code, name: p.name, sortOrder: p.sortOrder },
+        data: { projectId, code: p.code, name: p.name, sortOrder: p.sortOrder },
         select: { id: true },
       });
       await writeImportAuditLog(
@@ -73,6 +74,7 @@ export async function seedBudget(
       );
     }
     const data = {
+      projectId,
       partitionId,
       code: c.code,
       name: c.name,
@@ -84,7 +86,7 @@ export async function seedBudget(
     };
     const id = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const ex = await tx.budgetCategory.findUnique({
-        where: { code: c.code },
+        where: { projectId_code: { projectId, code: c.code } },
         select: { id: true },
       });
       if (ex) {
@@ -142,6 +144,7 @@ export async function seedBudget(
     const partitionId = partitionsByCode.get(c.partitionCode);
     if (!partitionId) continue;
     const data = {
+      projectId,
       partitionId,
       code: c.code,
       name: c.name,
@@ -153,7 +156,7 @@ export async function seedBudget(
     };
     const id = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const ex = await tx.budgetCategory.findUnique({
-        where: { code: c.code },
+        where: { projectId_code: { projectId, code: c.code } },
         select: { id: true },
       });
       if (ex) {
@@ -186,6 +189,7 @@ export async function seedBudget(
       );
     }
     const data = {
+      projectId,
       categoryId,
       code: s.code,
       description: s.description,

@@ -25,6 +25,8 @@ import { TransactionsTable } from "@/components/category/TransactionsTable";
 import { MonthSelector } from "@/components/execution/MonthSelector";
 import { prisma } from "@/lib/db";
 import { endOfMonthIso, parseMes } from "@/lib/execution/month";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadCategoryDetail, type SortKey } from "@/lib/queries/category-detail";
 import { listExecutionMonths } from "@/lib/queries/execution";
 
@@ -61,27 +63,38 @@ export default async function CategoryDetailPage({ params, searchParams }: PageP
   const counterpartySearch = parseSearch(rawSearch["q"]);
   const mes = parseMes(firstString(rawSearch["mes"]));
   const throughIso = mes != null ? endOfMonthIso(mes) : null;
+  const project = await resolveActiveProject(rawSearch.proyecto);
 
-  const snapshot = await loadCategoryDetail(prisma, decodeURIComponent(code), {
-    sort,
-    statusFilter,
-    counterpartySearch,
-    throughIso,
-  });
+  const snapshot = await loadCategoryDetail(
+    prisma,
+    decodeURIComponent(code),
+    {
+      sort,
+      statusFilter,
+      counterpartySearch,
+      throughIso,
+    },
+    { projectId: project.id },
+  );
   if (snapshot == null) notFound();
 
-  const monthOptions = mes != null ? await monthOptionsFor(mes) : [];
+  const monthOptions = mes != null ? await monthOptionsFor(project.id, mes) : [];
   const categoryPath = `/category/${encodeURIComponent(snapshot.category.code)}`;
   const preserved: Record<string, string> = {};
   if (sort !== "date_desc") preserved.sort = sort;
   if (statusFilter != null) preserved.status = statusFilter;
   if (counterpartySearch != null) preserved.q = counterpartySearch;
+  preserved.proyecto = project.key;
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <CategoryHeader
         category={snapshot.category}
-        backHref={mes != null ? `/ejecucion?mes=${mes}` : "/"}
+        backHref={
+          mes != null
+            ? withProyecto(`/ejecucion?mes=${mes}`, project.key)
+            : withProyecto("/", project.key)
+        }
         backLabel={mes != null ? "← Volver a ejecución" : "← Volver al tablero"}
       />
 
@@ -116,8 +129,8 @@ export default async function CategoryDetailPage({ params, searchParams }: PageP
   );
 }
 
-async function monthOptionsFor(mes: string): Promise<string[]> {
-  const months = await listExecutionMonths(prisma);
+async function monthOptionsFor(projectId: string, mes: string): Promise<string[]> {
+  const months = await listExecutionMonths(prisma, projectId);
   if (months.includes(mes)) return months;
   return [...months, mes].sort();
 }

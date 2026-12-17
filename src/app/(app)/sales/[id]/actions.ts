@@ -142,7 +142,7 @@ export async function recordPaymentAction(
 
   const unit = await prisma.rvUnit.findFirst({
     where: { id: data.id, deletedAt: null },
-    select: { id: true },
+    select: { id: true, projectId: true },
   });
   if (unit == null) return { ok: false, error: "not_found", message: "Unit not found." };
 
@@ -160,6 +160,7 @@ export async function recordPaymentAction(
     await prisma.$transaction(async (tx) => {
       const created = await tx.rvPayment.create({
         data: {
+          projectId: unit.projectId,
           rvUnitId: data.id,
           bankTransactionId: null, // manual entry — no bank-tx provenance
           paymentDate: new Date(`${data.paymentDate}T00:00:00Z`),

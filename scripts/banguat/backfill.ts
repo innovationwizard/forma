@@ -54,11 +54,12 @@ async function main(): Promise<void> {
 
   try {
     const project = await prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { deletedAt: null, startDate: { not: null } },
+      orderBy: { createdAt: "asc" },
       select: { startDate: true },
     });
 
-    const fromIso = args[0] ?? toIso(project.startDate);
+    const fromIso = args[0] ?? toIso(project.startDate!);
     const toIsoArg = args[1] ?? todayInGuatemala();
 
     process.stdout.write(`━━━ BANGUAT backfill ━━━\n`);

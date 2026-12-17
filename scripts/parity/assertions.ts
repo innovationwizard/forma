@@ -640,7 +640,7 @@ export const assertions: Assertion[] = [
         where: { deletedAt: null },
         select: { startDate: true },
       });
-      return p.startDate.toISOString().slice(0, 10);
+      return p.startDate?.toISOString().slice(0, 10) ?? "";
     },
   },
 

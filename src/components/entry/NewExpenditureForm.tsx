@@ -38,6 +38,7 @@ interface NewExpenditureFormProps {
   /// returns. UI never displays the locked TC as canonical; it's purely a
   /// fallback for the first paint.
   defaultExchangeRate: string;
+  proyecto: string;
 }
 
 type ActiveAmount = IvaEntered;
@@ -62,6 +63,7 @@ interface FormState {
 export function NewExpenditureForm({
   choices,
   defaultExchangeRate,
+  proyecto,
 }: NewExpenditureFormProps) {
   const ivaRate = Number(choices.ivaRate);
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -172,6 +174,7 @@ export function NewExpenditureForm({
       exchangeRateOverrideReason: state.exchangeRateOverridden
         ? state.exchangeRateOverrideReason.trim()
         : null,
+      proyecto,
     };
 
     startTransition(async () => {

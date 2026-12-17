@@ -173,6 +173,7 @@ async function silverPromote(
       detectedCurrency: true,
       sheetName: true,
       importId: true,
+      import: { select: { projectId: true } },
     },
   });
   if (sheet.detectedBankAccountId == null || sheet.detectedCurrency == null) return 0;
@@ -198,6 +199,7 @@ async function silverPromote(
     try {
       await tx.bankTransaction.create({
         data: {
+          projectId: sheet.import.projectId,
           bankAccountId: sheet.detectedBankAccountId,
           transactionDate: new Date(`${candidate.transactionDate}T00:00:00Z`),
           amountSigned: candidate.amountSigned,
@@ -216,6 +218,7 @@ async function silverPromote(
       if ((err as { code?: string }).code === "P2002") {
         await tx.dataQualityFlag.create({
           data: {
+            projectId: sheet.import.projectId,
             kind: "DUPLICATE_OF_PRIOR_IMPORT",
             severity: "INFO",
             sourceWorkbookRef: `BankStatementImport:${sheet.importId}/Sheet:${sheet.sheetName}/Row:${row.sourceRowNumber}`,

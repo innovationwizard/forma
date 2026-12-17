@@ -12,18 +12,25 @@ import Link from "next/link";
 import { BudgetEditRow } from "@/components/settings/BudgetEditRow";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { can } from "@/lib/rbac/matrix";
 import { decimalString } from "@/lib/calc/currency";
 import { formatUsd } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function BudgetSettingsPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function BudgetSettingsPage({ searchParams }: PageProps) {
   const { role } = await requireRole();
   const canEdit = can(role, "UPDATE", "budget_category");
+  const project = await resolveActiveProject((await searchParams).proyecto);
 
   const categories = await prisma.budgetCategory.findMany({
-    where: { deletedAt: null },
+    where: { projectId: project.id, deletedAt: null },
     orderBy: { sortOrder: "asc" },
     select: {
       id: true,
@@ -42,7 +49,7 @@ export default async function BudgetSettingsPage() {
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/settings"
+          href={withProyecto("/settings", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Ajustes

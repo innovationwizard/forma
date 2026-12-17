@@ -35,10 +35,10 @@ export interface InboxSummary {
   rows: InboxRow[];
 }
 
-export async function loadInbox(prisma: PrismaClient): Promise<InboxSummary> {
+export async function loadInbox(prisma: PrismaClient, projectId: string): Promise<InboxSummary> {
   const [rows, project] = await Promise.all([
     prisma.bankTransaction.findMany({
-      where: { classificationStatus: "UNCLASSIFIED", deletedAt: null },
+      where: { projectId, classificationStatus: "UNCLASSIFIED", deletedAt: null },
       orderBy: { transactionDate: "desc" },
       take: 500, // hard cap; pagination is Batch 17 work if it actually matters
       include: {
@@ -58,12 +58,14 @@ export async function loadInbox(prisma: PrismaClient): Promise<InboxSummary> {
       },
     }),
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: projectId, deletedAt: null },
       select: { lockedExchangeRate: true },
     }),
   ]);
 
-  const lockedTc = Number(decimalString(project.lockedExchangeRate));
+  const lockedTc = Number(
+    project.lockedExchangeRate == null ? "1" : decimalString(project.lockedExchangeRate),
+  );
 
   return {
     unclassifiedCount: rows.length,
@@ -128,11 +130,12 @@ export interface InboxItemSnapshot {
 
 export async function loadInboxItem(
   prisma: PrismaClient,
+  projectId: string,
   id: string,
 ): Promise<InboxItemSnapshot | null> {
   const [tx, rvUnits, expenditureChoices, project] = await Promise.all([
     prisma.bankTransaction.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, projectId, deletedAt: null },
       include: {
         bankAccount: { select: { id: true, displayName: true, accountNumber: true } },
         bronzeRow: {
@@ -149,7 +152,7 @@ export async function loadInboxItem(
       },
     }),
     prisma.rvUnit.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -158,15 +161,17 @@ export async function loadInboxItem(
       },
       orderBy: { name: "asc" },
     }),
-    loadEntryFormChoices(prisma),
+    loadEntryFormChoices(prisma, projectId),
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: projectId, deletedAt: null },
       select: { lockedExchangeRate: true },
     }),
   ]);
   if (tx == null) return null;
 
-  const lockedTc = Number(decimalString(project.lockedExchangeRate));
+  const lockedTc = Number(
+    project.lockedExchangeRate == null ? "0" : decimalString(project.lockedExchangeRate),
+  );
   const signed = Number(decimalString(tx.amountSigned));
   const usd =
     tx.currency === "USD"
@@ -196,6 +201,7 @@ export async function loadInboxItem(
     },
     rvUnits,
     expenditureChoices,
-    lockedExchangeRate: decimalString(project.lockedExchangeRate),
+    lockedExchangeRate:
+      project.lockedExchangeRate == null ? "" : decimalString(project.lockedExchangeRate),
   };
 }

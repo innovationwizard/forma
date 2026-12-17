@@ -7,12 +7,14 @@
 
 import Link from "next/link";
 
+import { withProyecto } from "@/lib/project/href";
 import type { SalesGridRow } from "@/lib/queries/sales";
 import { formatPct, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 interface HouseCardProps {
   row: SalesGridRow;
+  proyecto?: string;
 }
 
 const STATUS_STYLE: Record<
@@ -46,14 +48,18 @@ const STATUS_STYLE: Record<
   },
 };
 
-export function HouseCard({ row }: HouseCardProps) {
+export function HouseCard({ row, proyecto }: HouseCardProps) {
   const style = STATUS_STYLE[row.status];
   const paid = Number(row.totalPaidUsd);
   const planned = Number(row.salePriceSinIvaUsd ?? 0);
   const completion = planned > 0 ? paid / planned : 0;
   return (
     <Link
-      href={`/sales/${row.id}`}
+      href={
+        proyecto != null && proyecto.length > 0
+          ? withProyecto(`/sales/${row.id}`, proyecto)
+          : `/sales/${row.id}`
+      }
       className={cn(
         "border-foreground/10 bg-card text-card-foreground flex flex-col gap-3 rounded-2xl border p-5 shadow-sm transition-shadow hover:shadow-md focus:outline-none focus:ring-2",
         style.ringClass,

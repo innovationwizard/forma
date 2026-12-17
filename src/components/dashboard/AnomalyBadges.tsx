@@ -14,10 +14,12 @@
 import Link from "next/link";
 
 import type { AnomalySnapshot } from "@/lib/calc/types";
+import { withProyecto } from "@/lib/project/href";
 import { cn } from "@/lib/utils";
 
 interface AnomalyBadgesProps {
   anomalies: AnomalySnapshot;
+  proyecto?: string;
 }
 
 type SeverityKey = keyof AnomalySnapshot["countsBySeverity"];
@@ -43,14 +45,16 @@ const SEVERITY_CLASS: Record<SeverityKey, string> = {
   INFO: "bg-zinc-100 text-zinc-700 ring-zinc-200",
 };
 
-export function AnomalyBadges({ anomalies }: AnomalyBadgesProps) {
+export function AnomalyBadges({ anomalies, proyecto }: AnomalyBadgesProps) {
+  const hrefFor = (path: string) =>
+    proyecto != null && proyecto.length > 0 ? withProyecto(path, proyecto) : path;
   const visible = SEVERITY_ORDER.filter((s) => (anomalies.countsBySeverity[s] ?? 0) > 0);
 
   if (visible.length === 0) {
     return (
       <div className="flex items-center gap-2">
         <Link
-          href="/anomalias?resolved=1"
+          href={hrefFor("/anomalias?resolved=1")}
           className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-900 ring-1 ring-emerald-200 ring-inset hover:bg-emerald-100"
         >
           <span aria-hidden className="mr-1">•</span>
@@ -65,7 +69,7 @@ export function AnomalyBadges({ anomalies }: AnomalyBadgesProps) {
       {visible.map((s) => (
         <Link
           key={s}
-          href={`/anomalias?severity=${s}`}
+          href={hrefFor(`/anomalias?severity=${s}`)}
           className={cn(
             "rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-offset-1",
             SEVERITY_CLASS[s],

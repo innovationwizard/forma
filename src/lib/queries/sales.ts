@@ -56,9 +56,12 @@ export interface SalesGridSnapshot {
   };
 }
 
-export async function loadSalesGrid(prisma: PrismaClient): Promise<SalesGridSnapshot> {
+export async function loadSalesGrid(
+  prisma: PrismaClient,
+  projectId: string,
+): Promise<SalesGridSnapshot> {
   const rawUnits = await prisma.rvUnit.findMany({
-    where: { deletedAt: null },
+    where: { projectId, deletedAt: null },
     include: {
       buyer: { select: { id: true, name: true } },
       payments: {
@@ -181,10 +184,11 @@ export interface SalesDetailSnapshot {
 
 export async function loadSalesDetail(
   prisma: PrismaClient,
+  projectId: string,
   id: string,
 ): Promise<SalesDetailSnapshot | null> {
   const unit = await prisma.rvUnit.findFirst({
-    where: { id, deletedAt: null },
+    where: { id, projectId, deletedAt: null },
     include: {
       buyer: { select: { id: true, name: true, taxId: true, type: true } },
       reservations: {
@@ -206,7 +210,7 @@ export async function loadSalesDetail(
   if (unit == null) return null;
 
   const monthlies = await prisma.monthlyProjection.findMany({
-    where: { deletedAt: null },
+    where: { projectId, deletedAt: null },
     orderBy: { monthNumber: "asc" },
     select: { monthNumber: true, monthDate: true, revenuePerHouse: true },
   });

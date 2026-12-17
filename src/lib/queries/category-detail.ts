@@ -101,13 +101,14 @@ export async function loadCategoryDetail(
   prisma: PrismaClient,
   code: string,
   params: CategoryDetailParams = {},
-  options: { now?: Date } = {},
+  options: { now?: Date; projectId: string },
 ): Promise<CategoryDetailSnapshot | null> {
   const now = options.now ?? new Date();
   const sort: SortKey = params.sort ?? "date_desc";
+  const projectId = options.projectId;
 
   const category = await prisma.budgetCategory.findFirst({
-    where: { code, deletedAt: null },
+    where: { projectId, code, deletedAt: null },
     include: {
       subItems: {
         where: { deletedAt: null },
@@ -119,7 +120,7 @@ export async function loadCategoryDetail(
 
   const [project, expenditures, partnerContributions, allCategoryRows] = await Promise.all([
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: projectId, deletedAt: null },
       select: {
         startDate: true,
         projectedEndDate: true,
@@ -146,7 +147,7 @@ export async function loadCategoryDetail(
       },
     }),
     prisma.partnerContribution.findMany({
-      where: { categoryId: category.id, deletedAt: null },
+      where: { projectId, categoryId: category.id, deletedAt: null },
       select: {
         id: true,
         date: true,
@@ -176,8 +177,8 @@ export async function loadCategoryDetail(
     }),
   ]);
 
-  const startDate = project.startDate;
-  const endDate = project.projectedEndDate;
+  const startDate = project.startDate ?? now;
+  const endDate = project.projectedEndDate ?? now;
   const throughIso = isThroughIso(params.throughIso) ? params.throughIso : null;
   const asOf = throughIso != null ? new Date(`${throughIso}T00:00:00.000Z`) : now;
   const currentMonth = monthsBetween(startDate, asOf);

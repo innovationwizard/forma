@@ -27,6 +27,7 @@ import { revalidatePath } from "next/cache";
 import { ingestBankStatement } from "@/lib/import/ingest";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { resolveActiveProject } from "@/lib/project/active";
 import { can } from "@/lib/rbac/matrix";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -70,6 +71,7 @@ export async function uploadBankStatementAction(formData: FormData): Promise<Upl
   }
 
   const buffer = await file.arrayBuffer();
+  const project = await resolveActiveProject(String(formData.get("proyecto") ?? ""));
 
   let result;
   try {
@@ -77,6 +79,7 @@ export async function uploadBankStatementAction(formData: FormData): Promise<Upl
       fileName: file.name,
       fileBuffer: buffer,
       uploadedByUserId: user.id,
+      projectId: project.id,
     });
   } catch (err) {
     return {

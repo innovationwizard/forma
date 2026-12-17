@@ -21,6 +21,7 @@ import Link from "next/link";
 
 import type { CategoryHealth } from "@/lib/calc/types";
 import { formatPct, formatUsd } from "@/lib/format";
+import { withProyecto } from "@/lib/project/href";
 import { cn } from "@/lib/utils";
 
 import { statusStyle } from "./status-style";
@@ -29,9 +30,10 @@ interface CategoryBarsProps {
   categories: CategoryHealth[];
   /// When set, each category link keeps this `YYYY-MM` (the Ejecución cutoff).
   mes?: string;
+  proyecto?: string;
 }
 
-export function CategoryBars({ categories, mes }: CategoryBarsProps) {
+export function CategoryBars({ categories, mes, proyecto }: CategoryBarsProps) {
   // Per D25: filter to dashboard-visible categories. Order is the array
   // order given by the caller (already sorted by sortOrder via the DAL).
   const rows = categories.filter((c) => c.dashboardVisible);
@@ -47,14 +49,22 @@ export function CategoryBars({ categories, mes }: CategoryBarsProps) {
 
       <ul role="list" className="mt-4 divide-y divide-zinc-100">
         {rows.map((c) => (
-          <CategoryRow key={c.code} category={c} mes={mes} />
+          <CategoryRow key={c.code} category={c} mes={mes} proyecto={proyecto} />
         ))}
       </ul>
     </section>
   );
 }
 
-function CategoryRow({ category, mes }: { category: CategoryHealth; mes?: string }) {
+function CategoryRow({
+  category,
+  mes,
+  proyecto,
+}: {
+  category: CategoryHealth;
+  mes?: string;
+  proyecto?: string;
+}) {
   const style = statusStyle(category.status);
   const pctConsumed = Number(category.pctConsumed);
   const hasSpend = Number(category.spentUsd) > 0;
@@ -62,10 +72,11 @@ function CategoryRow({ category, mes }: { category: CategoryHealth; mes?: string
   const fillPct = Number.isFinite(pctConsumed) ? Math.min(1, Math.max(0, pctConsumed)) : 0;
   const isOver = category.status === "OVER_BUDGET";
 
-  const detailHref =
+  const path =
     mes != null
       ? `/category/${encodeURIComponent(category.code)}?mes=${mes}`
       : `/category/${encodeURIComponent(category.code)}`;
+  const detailHref = proyecto != null && proyecto.length > 0 ? withProyecto(path, proyecto) : path;
   return (
     <li className={cn("rounded-md px-2 py-3 transition-colors hover:bg-zinc-50", style.rowClass)}>
       <Link

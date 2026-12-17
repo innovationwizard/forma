@@ -25,6 +25,7 @@ export interface RvUnitIndex {
 export async function seedRvUnits(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   partners: PartnerIndex,
   userId: string,
   importStamp: string,
@@ -37,6 +38,7 @@ export async function seedRvUnits(
   for (const u of bundle.rvUnits) {
     const buyerId = u.buyerName ? partners.byName.get(u.buyerName) ?? null : null;
     const data = {
+      projectId,
       name: u.name,
       type: u.type,
       areaM2: u.areaM2,
@@ -52,7 +54,7 @@ export async function seedRvUnits(
     };
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.rvUnit.findUnique({
-        where: { name: u.name },
+        where: { projectId_name: { projectId, name: u.name } },
         select: { id: true },
       });
       if (existing) {
@@ -96,6 +98,7 @@ export async function seedRvUnits(
       if (exists) return;
       const created = await tx.rvReservation.create({
         data: {
+          projectId,
           unitId,
           partnerId,
           status: r.status,

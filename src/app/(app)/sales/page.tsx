@@ -20,21 +20,28 @@ import { HouseCard } from "@/components/sales/HouseCard";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadSalesGrid, type SalesGridRow } from "@/lib/queries/sales";
 import { formatUsd } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function SalesGridPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function SalesGridPage({ searchParams }: PageProps) {
   await requireRole();
-  const grid = await loadSalesGrid(prisma);
+  const project = await resolveActiveProject((await searchParams).proyecto);
+  const grid = await loadSalesGrid(prisma, project.id);
   const { totals } = grid;
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <Link
-          href="/"
+          href={withProyecto("/", project.key)}
           className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
         >
           ← Volver al tablero
@@ -75,7 +82,7 @@ export default async function SalesGridPage() {
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {grid.rows.map((row) => (
-          <HouseCard key={row.id} row={row} />
+          <HouseCard key={row.id} row={row} proyecto={project.key} />
         ))}
       </section>
     </main>

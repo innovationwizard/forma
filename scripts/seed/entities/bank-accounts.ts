@@ -33,6 +33,7 @@ export interface BankAccountIndex {
 export async function seedBankAccounts(
   prisma: PrismaClient,
   bundle: ValidatedParseBundle,
+  projectId: string,
   userId: string,
   importStamp: string,
 ): Promise<BankAccountIndex> {
@@ -43,6 +44,7 @@ export async function seedBankAccounts(
 
   for (const ba of bundle.bankAccounts) {
     const data = {
+      projectId,
       bankName: ba.bankName,
       accountNumber: ba.accountNumber,
       currency: ba.currency,

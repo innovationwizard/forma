@@ -14,6 +14,8 @@ import Link from "next/link";
 
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
+import { resolveActiveProject } from "@/lib/project/active";
+import { withProyecto } from "@/lib/project/href";
 import { loadInbox } from "@/lib/queries/inbox";
 import { can } from "@/lib/rbac/matrix";
 import { formatIsoDate, formatUsd } from "@/lib/format";
@@ -21,17 +23,22 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function InboxPage() {
+interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function InboxPage({ searchParams }: PageProps) {
   const { role } = await requireRole();
   const canClassify = can(role, "UPDATE", "bank_transaction");
-  const inbox = await loadInbox(prisma);
+  const project = await resolveActiveProject((await searchParams).proyecto);
+  const inbox = await loadInbox(prisma, project.id);
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <Link
-            href="/"
+            href={withProyecto("/", project.key)}
             className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
           >
             ← Volver al tablero
@@ -46,7 +53,7 @@ export default async function InboxPage() {
           </p>
         </div>
         <Link
-          href="/import/new"
+          href={withProyecto("/import/new", project.key)}
           className="border-foreground/20 text-foreground hover:bg-zinc-50 rounded-md border px-3 py-1.5 text-xs font-medium"
         >
           + Importar estado
@@ -113,7 +120,7 @@ export default async function InboxPage() {
                     <td className="py-2 text-right">
                       {canClassify ? (
                         <Link
-                          href={`/inbox/${r.id}`}
+                          href={withProyecto(`/inbox/${r.id}`, project.key)}
                           className="bg-foreground text-background rounded-md px-2.5 py-1 text-xs font-medium"
                         >
                           Clasificar

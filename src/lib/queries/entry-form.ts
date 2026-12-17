@@ -43,20 +43,23 @@ export interface EntryFormChoices {
   vendorHistory: string[];
 }
 
-export async function loadEntryFormChoices(prisma: PrismaClient): Promise<EntryFormChoices> {
+export async function loadEntryFormChoices(
+  prisma: PrismaClient,
+  projectId: string,
+): Promise<EntryFormChoices> {
   const [project, partitions, categories, subItems, bankAccounts, partners, recentVendors] =
     await Promise.all([
       prisma.project.findFirstOrThrow({
-        where: { deletedAt: null },
+        where: { id: projectId, deletedAt: null },
         select: { ivaRate: true },
       }),
       prisma.budgetExecutionPartition.findMany({
-        where: { deletedAt: null },
+        where: { projectId, deletedAt: null },
         select: { id: true, code: true, name: true, sortOrder: true },
         orderBy: { sortOrder: "asc" },
       }),
       prisma.budgetCategory.findMany({
-        where: { deletedAt: null },
+        where: { projectId, deletedAt: null },
         select: {
           id: true,
           partitionId: true,
@@ -68,12 +71,12 @@ export async function loadEntryFormChoices(prisma: PrismaClient): Promise<EntryF
         orderBy: { sortOrder: "asc" },
       }),
       prisma.budgetSubItem.findMany({
-        where: { deletedAt: null },
+        where: { projectId, deletedAt: null },
         select: { id: true, categoryId: true, code: true, description: true },
         orderBy: { code: "asc" },
       }),
       prisma.bankAccount.findMany({
-        where: { deletedAt: null, isActive: true },
+        where: { projectId, deletedAt: null, isActive: true },
         select: { id: true, displayName: true, accountNumber: true, currency: true },
         orderBy: { displayName: "asc" },
       }),
@@ -85,7 +88,7 @@ export async function loadEntryFormChoices(prisma: PrismaClient): Promise<EntryF
       }),
       // Recent unique vendorRaw values from manual / xlsx expenditures.
       prisma.expenditure.findMany({
-        where: { deletedAt: null },
+        where: { projectId, deletedAt: null },
         select: { vendorRaw: true },
         orderBy: { date: "desc" },
         distinct: ["vendorRaw"],

@@ -78,7 +78,7 @@ export async function loadTransactionDetail(
   prisma: PrismaClient,
   id: string,
 ): Promise<TransactionDetailSnapshot | null> {
-  const [expenditure, project, audit] = await Promise.all([
+  const [expenditure, audit] = await Promise.all([
     prisma.expenditure.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -95,11 +95,8 @@ export async function loadTransactionDetail(
         partition: { select: { id: true, code: true, name: true } },
         subItem: { select: { id: true, code: true, description: true } },
         createdBy: { select: { id: true, fullName: true } },
+        project: { select: { lockedExchangeRate: true } },
       },
-    }),
-    prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
-      select: { lockedExchangeRate: true },
     }),
     prisma.auditLog.findMany({
       where: { entityType: "Expenditure", entityId: id },
@@ -130,7 +127,10 @@ export async function loadTransactionDetail(
         expenditure.exchangeRateAtTransaction != null
           ? decimalString(expenditure.exchangeRateAtTransaction)
           : null,
-      lockedTc: decimalString(project.lockedExchangeRate),
+      lockedTc:
+        expenditure.project.lockedExchangeRate == null
+          ? ""
+          : decimalString(expenditure.project.lockedExchangeRate),
     },
     description: expenditure.description,
     descriptionNormalized: expenditure.descriptionNormalized,

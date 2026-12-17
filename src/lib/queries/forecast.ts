@@ -36,14 +36,17 @@ export interface ForecastSnapshot {
   } | null;
 }
 
-export async function loadForecastSnapshot(prisma: PrismaClient): Promise<ForecastSnapshot> {
+export async function loadForecastSnapshot(
+  prisma: PrismaClient,
+  projectId: string,
+): Promise<ForecastSnapshot> {
   const [project, monthlies, creditFacility] = await Promise.all([
     prisma.project.findFirstOrThrow({
-      where: { deletedAt: null },
+      where: { id: projectId, deletedAt: null },
       select: { startDate: true, projectedEndDate: true, lockedExchangeRate: true },
     }),
     prisma.monthlyProjection.findMany({
-      where: { deletedAt: null },
+      where: { projectId, deletedAt: null },
       orderBy: { monthNumber: "asc" },
       select: {
         monthNumber: true,
@@ -60,7 +63,7 @@ export async function loadForecastSnapshot(prisma: PrismaClient): Promise<Foreca
       },
     }),
     prisma.creditFacility.findFirst({
-      where: { deletedAt: null, isActive: true },
+      where: { projectId, deletedAt: null, isActive: true },
       select: { id: true, initialCapUsd: true, annualRate: true, lenderName: true },
     }),
   ]);
@@ -81,9 +84,10 @@ export async function loadForecastSnapshot(prisma: PrismaClient): Promise<Foreca
 
   return {
     project: {
-      startDate: project.startDate.toISOString().slice(0, 10),
-      projectedEndDate: project.projectedEndDate.toISOString().slice(0, 10),
-      lockedExchangeRate: decimalString(project.lockedExchangeRate),
+      startDate: project.startDate?.toISOString().slice(0, 10) ?? "",
+      projectedEndDate: project.projectedEndDate?.toISOString().slice(0, 10) ?? "",
+      lockedExchangeRate:
+        project.lockedExchangeRate == null ? "" : decimalString(project.lockedExchangeRate),
     },
     projection,
     creditFacility: creditFacility
