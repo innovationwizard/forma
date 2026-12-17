@@ -22,9 +22,15 @@ interface CategoryHeaderProps {
     name: string;
     health: CategoryHealth;
   };
+  backHref?: string;
+  backLabel?: string;
 }
 
-export function CategoryHeader({ category }: CategoryHeaderProps) {
+export function CategoryHeader({
+  category,
+  backHref = "/",
+  backLabel = "← Volver al tablero",
+}: CategoryHeaderProps) {
   const style = statusStyle(category.health.status);
   const pct = Number(category.health.pctConsumed);
   const remaining = Number(category.health.remainingUsd);
@@ -39,10 +45,10 @@ export function CategoryHeader({ category }: CategoryHeaderProps) {
       )}
     >
       <Link
-        href="/"
+        href={backHref}
         className="text-foreground/60 hover:text-foreground inline-flex items-center gap-1 text-xs"
       >
-        ← Volver al tablero
+        {backLabel}
       </Link>
 
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
@@ -59,7 +65,9 @@ export function CategoryHeader({ category }: CategoryHeaderProps) {
               style.badgeClass,
             )}
           >
-            <span aria-hidden className="mr-1">{style.icon}</span>
+            <span aria-hidden className="mr-1">
+              {style.icon}
+            </span>
             {style.label}
           </span>
         </div>

@@ -27,9 +27,11 @@ import { statusStyle } from "./status-style";
 
 interface CategoryBarsProps {
   categories: CategoryHealth[];
+  /// When set, each category link keeps this `YYYY-MM` (the Ejecución cutoff).
+  mes?: string;
 }
 
-export function CategoryBars({ categories }: CategoryBarsProps) {
+export function CategoryBars({ categories, mes }: CategoryBarsProps) {
   // Per D25: filter to dashboard-visible categories. Order is the array
   // order given by the caller (already sorted by sortOrder via the DAL).
   const rows = categories.filter((c) => c.dashboardVisible);
@@ -45,29 +47,30 @@ export function CategoryBars({ categories }: CategoryBarsProps) {
 
       <ul role="list" className="mt-4 divide-y divide-zinc-100">
         {rows.map((c) => (
-          <CategoryRow key={c.code} category={c} />
+          <CategoryRow key={c.code} category={c} mes={mes} />
         ))}
       </ul>
     </section>
   );
 }
 
-function CategoryRow({ category }: { category: CategoryHealth }) {
+function CategoryRow({ category, mes }: { category: CategoryHealth; mes?: string }) {
   const style = statusStyle(category.status);
   const pctConsumed = Number(category.pctConsumed);
   const hasSpend = Number(category.spentUsd) > 0;
   // Visual fill caps at 100% so OVER rows don't push pixels off-row.
-  const fillPct = Number.isFinite(pctConsumed)
-    ? Math.min(1, Math.max(0, pctConsumed))
-    : 0;
+  const fillPct = Number.isFinite(pctConsumed) ? Math.min(1, Math.max(0, pctConsumed)) : 0;
   const isOver = category.status === "OVER_BUDGET";
 
-  const detailHref = `/category/${encodeURIComponent(category.code)}`;
+  const detailHref =
+    mes != null
+      ? `/category/${encodeURIComponent(category.code)}?mes=${mes}`
+      : `/category/${encodeURIComponent(category.code)}`;
   return (
     <li className={cn("rounded-md px-2 py-3 transition-colors hover:bg-zinc-50", style.rowClass)}>
       <Link
         href={detailHref}
-        className="block focus:outline-none focus:ring-2 focus:ring-foreground/30 rounded-md"
+        className="focus:ring-foreground/30 block rounded-md focus:ring-2 focus:outline-none"
         aria-label={`Abrir detalle de la categoría ${category.name}`}
       >
         <div className="grid grid-cols-[1fr_auto] items-baseline gap-3">
@@ -79,9 +82,7 @@ function CategoryRow({ category }: { category: CategoryHealth }) {
             >
               {style.icon}
             </span>
-            <span className="text-foreground truncate text-sm font-medium">
-              {category.name}
-            </span>
+            <span className="text-foreground truncate text-sm font-medium">{category.name}</span>
             <span
               className={cn(
                 "rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide uppercase ring-1 ring-inset",
@@ -96,40 +97,34 @@ function CategoryRow({ category }: { category: CategoryHealth }) {
           </div>
         </div>
 
-      <div
-        className="border-foreground/5 mt-2 h-2.5 w-full overflow-hidden rounded-full border bg-zinc-100"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={
-          Number.isFinite(pctConsumed)
-            ? Number((pctConsumed * 100).toFixed(1))
-            : 0
-        }
-        aria-label={`${category.name}: ${
-          hasSpend ? formatPct(pctConsumed) : "sin gasto"
-        } del presupuesto consumido`}
-      >
         <div
-          className={cn("h-full", hasSpend ? style.barClass : "bg-transparent")}
-          style={{ width: `${(fillPct * 100).toFixed(2)}%` }}
-        />
-      </div>
+          className="border-foreground/5 mt-2 h-2.5 w-full overflow-hidden rounded-full border bg-zinc-100"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Number.isFinite(pctConsumed) ? Number((pctConsumed * 100).toFixed(1)) : 0}
+          aria-label={`${category.name}: ${
+            hasSpend ? formatPct(pctConsumed) : "sin gasto"
+          } del presupuesto consumido`}
+        >
+          <div
+            className={cn("h-full", hasSpend ? style.barClass : "bg-transparent")}
+            style={{ width: `${(fillPct * 100).toFixed(2)}%` }}
+          />
+        </div>
 
-      <div className="text-foreground/60 mt-1.5 flex items-baseline justify-between gap-2 text-xs tabular-nums">
-        <span>
-          {formatUsd(category.spentUsd)} de {formatUsd(category.budgetUsd)}
-        </span>
-        {isOver ? (
-          <span className={cn("font-medium", style.textClass)}>
-            Sobre por {formatUsd(Math.abs(Number(category.remainingUsd)))}
+        <div className="text-foreground/60 mt-1.5 flex items-baseline justify-between gap-2 text-xs tabular-nums">
+          <span>
+            {formatUsd(category.spentUsd)} de {formatUsd(category.budgetUsd)}
           </span>
-        ) : (
-          <span className="text-foreground/50">
-            {formatUsd(category.remainingUsd)} restante
-          </span>
-        )}
-      </div>
+          {isOver ? (
+            <span className={cn("font-medium", style.textClass)}>
+              Sobre por {formatUsd(Math.abs(Number(category.remainingUsd)))}
+            </span>
+          ) : (
+            <span className="text-foreground/50">{formatUsd(category.remainingUsd)} restante</span>
+          )}
+        </div>
       </Link>
     </li>
   );

@@ -91,6 +91,10 @@ export interface CategoryDetailParams {
   counterpartySearch?: string | null;
   /// Sort order. Default `date_desc`.
   sort?: SortKey;
+  /// Inclusive calendar cutoff (`YYYY-MM-DD`) from the Ejecución page.
+  /// Events after this date are left out of health, the timeline, and the
+  /// transaction list. Absent = all dates (the all-time category view).
+  throughIso?: string | null;
 }
 
 export async function loadCategoryDetail(
@@ -174,41 +178,51 @@ export async function loadCategoryDetail(
 
   const startDate = project.startDate;
   const endDate = project.projectedEndDate;
-  const currentMonth = monthsBetween(startDate, now);
+  const throughIso = isThroughIso(params.throughIso) ? params.throughIso : null;
+  const asOf = throughIso != null ? new Date(`${throughIso}T00:00:00.000Z`) : now;
+  const currentMonth = monthsBetween(startDate, asOf);
   const totalMonths = Math.max(1, monthsBetween(startDate, endDate));
+
+  const inWindow = (date: Date): boolean => throughIso == null || toIso(date) <= throughIso;
+  const windowedExpenditures = expenditures.filter((row) => inWindow(row.date));
+  const windowedContributions = partnerContributions.filter((row) => inWindow(row.date));
 
   // ── Health (reuses Batch 7 calc) ─────────────────────────────────────
   if (allCategoryRows == null) return null;
   const [health] = budgetHealthAll(
     [allCategoryRows],
-    expenditures,
+    windowedExpenditures,
     { projectMonth: currentMonth },
-    partnerContributions,
+    windowedContributions,
   );
   if (health == null) return null;
 
   // ── Unified event list ───────────────────────────────────────────────
   const allEvents: CategoryEventRow[] = [
-    ...expenditures.map((e): CategoryEventRow => ({
-      id: e.id,
-      kind: "EXPENDITURE",
-      date: toIso(e.date),
-      amountUsd: decimalString(e.amountUsd),
-      counterparty: e.partner?.name ?? e.vendorRaw,
-      description: e.description,
-      status: e.status,
-      sourceWorkbookRef: e.sourceWorkbookRef,
-    })),
-    ...partnerContributions.map((pc): CategoryEventRow => ({
-      id: pc.id,
-      kind: "PARTNER_CONTRIBUTION",
-      date: toIso(pc.date),
-      amountUsd: decimalString(pc.amountUsd),
-      counterparty: `${pc.partner?.name ?? "(unknown partner)"} · ${pc.kind.replace(/_/g, " ").toLowerCase()}`,
-      description: pc.assetDescription ?? pc.notes ?? `${pc.kind} contribution`,
-      status: "POSTED",
-      sourceWorkbookRef: pc.sourceWorkbookRef,
-    })),
+    ...windowedExpenditures.map(
+      (e): CategoryEventRow => ({
+        id: e.id,
+        kind: "EXPENDITURE",
+        date: toIso(e.date),
+        amountUsd: decimalString(e.amountUsd),
+        counterparty: e.partner?.name ?? e.vendorRaw,
+        description: e.description,
+        status: e.status,
+        sourceWorkbookRef: e.sourceWorkbookRef,
+      }),
+    ),
+    ...windowedContributions.map(
+      (pc): CategoryEventRow => ({
+        id: pc.id,
+        kind: "PARTNER_CONTRIBUTION",
+        date: toIso(pc.date),
+        amountUsd: decimalString(pc.amountUsd),
+        counterparty: `${pc.partner?.name ?? "(unknown partner)"} · ${pc.kind.replace(/_/g, " ").toLowerCase()}`,
+        description: pc.assetDescription ?? pc.notes ?? `${pc.kind} contribution`,
+        status: "POSTED",
+        sourceWorkbookRef: pc.sourceWorkbookRef,
+      }),
+    ),
   ];
 
   const totalEventCount = allEvents.length;
@@ -222,9 +236,10 @@ export async function loadCategoryDetail(
   }
   if (params.counterpartySearch != null && params.counterpartySearch.length > 0) {
     const needle = params.counterpartySearch.toLowerCase();
-    filtered = filtered.filter((e) =>
-      e.counterparty.toLowerCase().includes(needle) ||
-      e.description.toLowerCase().includes(needle),
+    filtered = filtered.filter(
+      (e) =>
+        e.counterparty.toLowerCase().includes(needle) ||
+        e.description.toLowerCase().includes(needle),
     );
   }
   filtered.sort(eventComparator(sort));
@@ -235,6 +250,7 @@ export async function loadCategoryDetail(
     startDate,
     totalMonths,
     budgetUsd: decimalString(category.budgetAmountUsd),
+    lastMonth: throughIso != null ? currentMonth : undefined,
   });
 
   return {
@@ -273,9 +289,12 @@ function buildTimeline(args: {
   startDate: Date;
   totalMonths: number;
   budgetUsd: string;
+  /// When set, the curve stops at this project month (the Ejecución cutoff).
+  lastMonth?: number;
 }): CategoryDetailSnapshot["timeline"] {
   const budget = Number(args.budgetUsd);
   const months = args.totalMonths;
+  const last = args.lastMonth == null ? months : Math.min(months, args.lastMonth);
   const startMs = args.startDate.getTime();
 
   // Bucket events by month-from-start (events before start go to month 0).
@@ -294,7 +313,9 @@ function buildTimeline(args: {
   const carryover = buckets.get(0) ?? 0;
   actualCumulative = carryover;
 
-  for (let i = 1; i <= months; i++) {
+  if (last < 1) return out;
+
+  for (let i = 1; i <= last; i++) {
     actualCumulative += buckets.get(i) ?? 0;
     const planned = (budget * i) / months;
     out.push({
@@ -331,6 +352,10 @@ function monthsBetween(start: Date, end: Date): number {
 
 function toIso(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+function isThroughIso(value: string | null | undefined): value is string {
+  return value != null && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 // Re-export Prisma's enum so the page can type its URL parser without

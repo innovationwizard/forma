@@ -9,7 +9,7 @@
  *   Block 2 (revenue summary)      — RevenueBlock
  *   Block 3 (financial bottom)     — FinancialBottomLine
  *
- * Plus BurnRate + Projection cards and an anomaly strip per D31.
+ * Plus BurnRate, Projection, and the cash-management reforecast cards, and an anomaly strip per D31.
  *
  * Per D25 the CategoryBars render in canonical order (BudgetCategory.sortOrder
  * asc, matching FCFCasas2!A10:I20). Anomalies surface via visual treatment —
@@ -25,7 +25,9 @@ import { CategoryBars } from "@/components/dashboard/CategoryBars";
 import { FinancialBottomLine } from "@/components/dashboard/FinancialBottomLine";
 import { HealthHeader } from "@/components/dashboard/HealthHeader";
 import { ProjectionCard } from "@/components/dashboard/ProjectionCard";
+import { ReforecastCard } from "@/components/dashboard/ReforecastCard";
 import { RevenueBlock } from "@/components/dashboard/RevenueBlock";
+import { reforecast } from "@/lib/calc/reforecast";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { formatIsoDate } from "@/lib/format";
@@ -52,13 +54,18 @@ export default async function DashboardPage() {
   const totalSpentUsd = snapshot.budgetHealth
     .reduce((acc, c) => acc + Number(c.spentUsd), 0)
     .toString();
+  const cashReforecast = reforecast({
+    totalBudgetUsd,
+    executedUsd: totalSpentUsd,
+    monthsRemaining: snapshot.burnRate.monthsRemaining,
+  });
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-3">
         <Link
           href="/"
-          className="text-foreground hover:opacity-80 inline-flex w-fit transition-opacity"
+          className="text-foreground inline-flex w-fit transition-opacity hover:opacity-80"
         >
           <FormaLogo variant="horizontal-full" />
         </Link>
@@ -68,8 +75,7 @@ export default async function DashboardPage() {
               {snapshot.project.name}
             </h1>
             <p className="text-foreground/60 mt-1 text-sm">
-              Mes {snapshot.project.currentMonth} ·{" "}
-              {formatIsoDate(snapshot.project.startDate)} →{" "}
+              Mes {snapshot.project.currentMonth} · {formatIsoDate(snapshot.project.startDate)} →{" "}
               {formatIsoDate(snapshot.project.projectedEndDate)}
             </p>
           </div>
@@ -82,31 +88,49 @@ export default async function DashboardPage() {
               })}
             </span>
             <Link
+              href="/ejecucion"
+              className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
+            >
+              Ejecución
+            </Link>
+            <Link
+              href="/resultado"
+              className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
+            >
+              Resultado
+            </Link>
+            <Link
+              href="/flujo"
+              className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
+            >
+              Flujo
+            </Link>
+            <Link
               href="/sales"
-              className="border-foreground/20 text-foreground hover:bg-zinc-50 rounded-md border px-3 py-1.5 text-xs font-medium"
+              className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Ventas
             </Link>
             <Link
               href="/forecast"
-              className="border-foreground/20 text-foreground hover:bg-zinc-50 rounded-md border px-3 py-1.5 text-xs font-medium"
+              className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Proyección
             </Link>
             <Link
               href="/settings"
-              className="border-foreground/20 text-foreground hover:bg-zinc-50 rounded-md border px-3 py-1.5 text-xs font-medium"
+              className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
             >
               Ajustes
             </Link>
             {canClassify ? (
               <Link
                 href="/inbox"
-                className="border-foreground/20 text-foreground hover:bg-zinc-50 inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium"
+                className="border-foreground/20 text-foreground inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
               >
                 Bandeja
                 {unclassifiedCount > 0 ? (
-                  <span className="bg-amber-500 text-background inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums">
+                  <span className="text-background inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-semibold tabular-nums">
                     {unclassifiedCount}
                   </span>
                 ) : null}
@@ -116,7 +140,7 @@ export default async function DashboardPage() {
               <>
                 <Link
                   href="/import/new"
-                  className="border-foreground/20 text-foreground hover:bg-zinc-50 rounded-md border px-3 py-1.5 text-xs font-medium"
+                  className="border-foreground/20 text-foreground rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-zinc-50"
                 >
                   Importar estado
                 </Link>
@@ -155,12 +179,10 @@ export default async function DashboardPage() {
       {/* Supporting projections — moved below the bottom-line block per
           Jorge directive 2026-05-29 so the CEO's primary view is the
           category list. */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <BurnRateCard burnRate={snapshot.burnRate} />
-        <ProjectionCard
-          burnRate={snapshot.burnRate}
-          totalBudgetUsd={totalBudgetUsd}
-        />
+        <ProjectionCard burnRate={snapshot.burnRate} totalBudgetUsd={totalBudgetUsd} />
+        <ReforecastCard reforecast={cashReforecast} />
       </div>
     </main>
   );

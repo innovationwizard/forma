@@ -14,10 +14,7 @@
 
 import Link from "next/link";
 
-import type {
-  CategoryEventRow,
-  SortKey,
-} from "@/lib/queries/category-detail";
+import type { CategoryEventRow, SortKey } from "@/lib/queries/category-detail";
 import { formatIsoDate, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -33,9 +30,18 @@ interface TransactionsTableProps {
   activeSort: SortKey;
   activeStatus: StatusFilter;
   activeSearch: string;
+  /// Ejecución cutoff (`YYYY-MM`). Kept on every filter link when set.
+  mes?: string | null;
 }
 
-const STATUS_FILTERS: StatusFilter[] = ["ALL", "VERIFIED", "PENDING", "FLAGGED", "VOIDED", "ANULADO"];
+const STATUS_FILTERS: StatusFilter[] = [
+  "ALL",
+  "VERIFIED",
+  "PENDING",
+  "FLAGGED",
+  "VOIDED",
+  "ANULADO",
+];
 
 const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
   { key: "date_desc", label: "Más recientes" },
@@ -60,6 +66,7 @@ export function TransactionsTable({
   activeSort,
   activeStatus,
   activeSearch,
+  mes = null,
 }: TransactionsTableProps) {
   return (
     <section
@@ -71,7 +78,7 @@ export function TransactionsTable({
           <h2 id="transactions-title" className="text-foreground text-base font-semibold">
             TRANSACCIONES
           </h2>
-                  </div>
+        </div>
         <span className="text-foreground/50 text-xs tabular-nums">
           Mostrando {events.length} de {totalEventCount}
         </span>
@@ -82,6 +89,7 @@ export function TransactionsTable({
         activeSort={activeSort}
         activeStatus={activeStatus}
         activeSearch={activeSearch}
+        mes={mes}
       />
 
       {events.length === 0 ? (
@@ -93,12 +101,24 @@ export function TransactionsTable({
           <table className="text-foreground/80 w-full text-sm">
             <thead>
               <tr className="border-foreground/10 text-foreground/60 border-b text-left text-xs font-medium tracking-wide uppercase">
-                <th scope="col" className="py-2 pr-3 font-medium">Fecha</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Contraparte</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Descripción</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Tipo</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Estado</th>
-                <th scope="col" className="py-2 text-right font-medium">Monto</th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Fecha
+                </th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Contraparte
+                </th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Descripción
+                </th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Tipo
+                </th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Estado
+                </th>
+                <th scope="col" className="py-2 text-right font-medium">
+                  Monto
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -118,11 +138,13 @@ function Filters({
   activeSort,
   activeStatus,
   activeSearch,
+  mes,
 }: {
   categoryCode: string;
   activeSort: SortKey;
   activeStatus: StatusFilter;
   activeSearch: string;
+  mes: string | null;
 }) {
   const base = `/category/${encodeURIComponent(categoryCode)}`;
 
@@ -134,6 +156,7 @@ function Filters({
     if (sort !== "date_desc") p.set("sort", sort);
     if (status !== "ALL") p.set("status", status);
     if (q.length > 0) p.set("q", q);
+    if (mes != null && mes.length > 0) p.set("mes", mes);
     const qs = p.toString();
     return qs.length > 0 ? `${base}?${qs}` : base;
   }
@@ -190,14 +213,11 @@ function Filters({
           name="q"
           defaultValue={activeSearch}
           placeholder="Buscar contraparte o descripción…"
-          className="border-foreground/10 focus:ring-foreground/40 w-full rounded-md border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 sm:max-w-xs"
+          className="border-foreground/10 focus:ring-foreground/40 bg-background w-full rounded-md border px-3 py-1.5 text-sm focus:ring-2 focus:outline-none sm:max-w-xs"
         />
-        {activeSort !== "date_desc" ? (
-          <input type="hidden" name="sort" value={activeSort} />
-        ) : null}
-        {activeStatus !== "ALL" ? (
-          <input type="hidden" name="status" value={activeStatus} />
-        ) : null}
+        {activeSort !== "date_desc" ? <input type="hidden" name="sort" value={activeSort} /> : null}
+        {activeStatus !== "ALL" ? <input type="hidden" name="status" value={activeStatus} /> : null}
+        {mes != null && mes.length > 0 ? <input type="hidden" name="mes" value={mes} /> : null}
         <button
           type="submit"
           className="bg-foreground text-background rounded-md px-3 py-1.5 text-xs font-medium"
@@ -205,10 +225,7 @@ function Filters({
           Buscar
         </button>
         {activeSearch.length > 0 ? (
-          <Link
-            href={href({ q: "" })}
-            className="text-foreground/60 hover:text-foreground text-xs"
-          >
+          <Link href={href({ q: "" })} className="text-foreground/60 hover:text-foreground text-xs">
             Limpiar
           </Link>
         ) : null}
