@@ -53,13 +53,17 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient({ log: ["warn", "error"] });
 
   try {
-    const project = await prisma.project.findFirstOrThrow({
-      where: { deletedAt: null, startDate: { not: null } },
+    const projects = await prisma.project.findMany({
+      where: { deletedAt: null },
       orderBy: { createdAt: "asc" },
       select: { startDate: true },
     });
+    const startDate = projects.find((row) => row.startDate != null)?.startDate;
+    if (args[0] == null && startDate == null) {
+      throw new Error("No project has a start date. Pass the from-date as the first argument.");
+    }
 
-    const fromIso = args[0] ?? toIso(project.startDate!);
+    const fromIso = args[0] ?? toIso(startDate!);
     const toIsoArg = args[1] ?? todayInGuatemala();
 
     process.stdout.write(`━━━ BANGUAT backfill ━━━\n`);
